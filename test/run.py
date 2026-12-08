@@ -204,6 +204,24 @@ with sync_playwright() as p:
     assert "rgb(255, 179, 227) 0%" in week.locator(".cal-block", has_text="Team placements").locator(".cal-event").evaluate("e => e.style.background")
     week.locator(".cal-block", has_text="Team placements").click(); has(page.locator(".cal-sheet"), "The studio on Long Road"); has(page.locator(".cal-sheet"), "Blood donation")
     page.screenshot(path=OUT / "calendar-day.png"); page.locator(".cal-sheet").get_by_text("Close").click(); assert page.locator(".cal-sheet").is_hidden()
+    # Timeline: from an hour ago for 36 hours, clashes side by side, shared events joined
+    cal.get_by_text("Timeline", exact=True).click(); page.clock.run_for(100); line = page.locator(".cal-timeline")
+    assert line.is_visible() and week.is_hidden()
+    heads = [x.replace("\n", " ") for x in line.locator(".tl-head").all_inner_texts()]
+    assert "Free until 7 pm" in heads[0] and "Home" in heads[0] and "Free until 5:30 pm" in heads[1] and "Gran House" in heads[1], heads
+    block = lambda text: line.locator(".tl-event", has_text=text)
+    box = lambda text: block(text).first.evaluate("e => [parseFloat(e.style.left), parseFloat(e.style.width), parseFloat(e.style.top)]")
+    assert block("Team placements").count() == 1 and abs(box("Team placements")[1] - 2 * box("Blood")[1]) < 0.1, (box("Team placements"), box("Blood"))
+    assert box("Blood")[2] > box("Team placements")[2] and block("Far off").count() == 0 and block("One").count() == 1
+    assert "The studio on Long Road" not in block("Team placements").inner_text() or block("Team placements").bounding_box()["height"] > 55
+    assert page.locator(".tl-now").count() == 1 and "90deg" in block("Team placements").evaluate("e => e.style.background")
+    spill_t = "[...document.querySelector('tablet-dashboard-screen').shadowRoot.querySelectorAll('.cal-timeline, .tl-head, .tl-body')].filter(e => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map(e => e.className + ': ' + e.innerText)"
+    assert not page.evaluate(spill_t), page.evaluate(spill_t)
+    page.screenshot(path=OUT / "calendar-timeline.png")
+    block("Blood").click(); has(page.locator(".cal-sheet"), "Blood donation"); page.locator(".cal-sheet").get_by_text("Close").click()
+    page.evaluate("cal.push({ start: new Date(Date.now() - 6e5).toISOString(), end: new Date(Date.now() + 18e5).toISOString(), summary: 'Alex: On now' }, { start: new Date(Date.now() + 12e5).toISOString(), end: new Date(Date.now() + 54e5).toISOString(), summary: 'Alex: Overlaps' })")
+    page.evaluate("card.hass = { ...card.hass, states: { ...card.hass.states, 'calendar.a': { ...card.hass.states['calendar.a'], last_updated: 'z' } } }"); page.clock.run_for(1100)
+    has(line.locator(".tl-head").first, "Busy until"); assert box("On now")[1] == box("Overlaps")[1] and box("On now")[0] != box("Overlaps")[0]
     cal.get_by_text("Month", exact=True).click(); assert page.locator(".cal-cell").count() == 28 and week.is_hidden()
     has(page.locator(".cal-cell.today"), "10 Today"); has(page.locator(".cal-month"), "Far off"); has(page.locator(".cal-month"), "1 Apr")
     assert not page.evaluate(fit), page.evaluate(fit)

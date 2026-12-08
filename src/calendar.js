@@ -1,4 +1,4 @@
-// The Calendar page: the week with a row for each person, four weeks as a month, and one day in full.
+// The Calendar page: a 36 hour timeline, the week with a row for each person, four weeks as a month, and one day in full.
 const NOBODY_BG = '#d5dee7';
 const WEEKDAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
@@ -107,14 +107,15 @@ function calendarPage(app, page, settings) {
 
   const title = h('h1', {});
   const note = h('span', { class: 'mute' });
-  const tabs = ['Week', 'Month'].map((name) => h('button', { type: 'button', onclick: () => view(name) }, name));
+  const tabs = ['Timeline', 'Week', 'Month'].map((name) => h('button', { type: 'button', onclick: () => view(name) }, name));
+  const timeline = h('div', { class: 'cal-timeline' });
   const week = h('div', { class: 'cal-week' });
   const later = h('div', { class: 'cal-later' });
   const month = h('div', { class: 'cal-month' });
   const sheet = h('div', { class: 'sheet cal-sheet', role: 'dialog' });
   const shade = h('div', { class: 'shade cal-shade', hidden: '', onclick: (e) => { if (e.target === e.currentTarget) close(); } }, sheet);
   const el = h('section', { class: 'page cal', 'aria-label': page.name },
-    h('header', {}, title, note, h('div', { class: 'segments' }, tabs)), week, later, month, shade);
+    h('header', {}, title, note, h('div', { class: 'segments' }, tabs)), timeline, week, later, month, shade);
 
   let showing = 'Week';
   let events = null;
@@ -291,14 +292,19 @@ function calendarPage(app, page, settings) {
     tabs.forEach((t) => setAttr(t, 'aria-pressed', t.textContent === showing));
     week.hidden = later.hidden = showing !== 'Week';
     month.hidden = showing !== 'Month';
+    timeline.hidden = showing !== 'Timeline';
 
-    const key = `${showing} ${today.getTime()} ${version}`;
+    // The timeline moves on with the clock.
+    const minute = showing === 'Timeline' ? Math.floor(Date.now() / 60000) : '';
+    const key = `${showing} ${today.getTime()} ${version} ${minute}`;
     if (key !== drawn) {
       drawn = key;
-      if (showing === 'Week') drawWeek(today); else drawMonth(today);
+      if (showing === 'Week') drawWeek(today);
+      else if (showing === 'Month') drawMonth(today);
+      else drawTimeline(timeline, { events: allEvents(), people, now: new Date(), open: showDay });
       if (open != null) drawSheet();
     }
-    for (const lane of week.querySelectorAll('[data-person]')) {
+    for (const lane of el.querySelectorAll('[data-person]')) {
       setText(lane.lastChild, whereabouts(app.hass, settings.where?.[lane.dataset.person]));
     }
   }

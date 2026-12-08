@@ -6,7 +6,7 @@ const root = new URL('./', import.meta.url);
 const read = (path, as = 'utf8') => readFileSync(new URL(path, root), as);
 const { version } = JSON.parse(read('package.json'));
 
-const parts = ['util.js', 'data.js', 'actions.js', 'tiles.js', 'scene.js', 'home.js', 'lights.js', 'calendar.js', 'pages.js', 'app.js', 'card.js'];
+const parts = ['util.js', 'data.js', 'actions.js', 'tiles.js', 'scene.js', 'home.js', 'lights.js', 'calendar.js', 'timeline.js', 'pages.js', 'app.js', 'card.js'];
 const weights = { 400: 'Regular', 500: 'Medium', 600: 'SemiBold', 700: 'Bold' };
 const fonts = Object.entries(weights).map(([w, name]) =>
   `@font-face{font-family:"TD Barlow";font-weight:${w};font-display:swap;src:url(data:font/woff2;base64,${read(`assets/Barlow-${name}.woff2`, 'base64')}) format("woff2")}`).join('');

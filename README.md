@@ -101,6 +101,8 @@ The page works with no extra settings: it uses the calendar from its `status`, t
     where: { Alex: person.alex }          # optional: Home, Out or the zone under each name
     holidays: { entity: calendar.holidays, region: Example State }   # optional
 ```
+**Timeline** shows the next 36 hours with a column per person, whether each is free, and a line at the time now. Hours from 11 pm to 6 am are squeezed. Free and busy come from timed events only.
+
 Events with no name, and holidays, go in an "Other" row. Tap a day or an event to read it in full. Month shows four weeks from this Monday.
 
 ### Lights
