@@ -1,6 +1,6 @@
 # Tablet Dashboard
 
-A full-screen Home Assistant dashboard for a wall tablet, built as one custom card. Work in progress: Home, Calendar and Lights are built, the other pages are placeholders.
+A full-screen Home Assistant dashboard for a wall tablet, built as one custom card. Work in progress: Home, Calendar, Energy and Lights are built, the other pages are placeholders.
 
 This repository holds generic code only. Entities, names and actions go in the card's settings in Home Assistant.
 
@@ -104,6 +104,26 @@ The page works with no extra settings: it uses the calendar from its `status`, t
 **Timeline** shows the next 36 hours with a column per person, whether each is free, and a line at the time now. Hours from 11 pm to 6 am are squeezed. Free and busy come from timed events only.
 
 Events with no name, and holidays, go in an "Other" row. Tap a day or an event to read it in full. Month shows four weeks from this Monday.
+
+### Energy
+Uses the power sensors, pictures and weather from the Home settings. **Play day** replays the day from Home Assistant's 5-minute statistics, so the Home power sensors and battery level need a state class. Everything below is optional.
+```yaml
+  energy:
+    status: { type: power, entity: sensor.a, battery: sensor.g }
+    solar_today: sensor.example_solar_today
+    forecast: [sensor.forecast_today, sensor.forecast_tomorrow]   # Solcast, up to 7 days, today first
+    arrays: [{ name: East, entity: sensor.example_east }]         # each in %
+    battery_kwh: 20                       # needed for the Battery tab and the forecast lines
+    reserve_kwh: 2                        # the forecast stops discharging here
+    standby_kw: 0.1                       # what the inverter itself uses
+    charged_today: sensor.example_in
+    discharged_today: sensor.example_out
+    margin: sensor.example_margin
+    health: sensor.example_health
+    devices: [{ name: Fridge, entity: sensor.example_fridge_power }]
+    prices: { now: sensor.general_price, forecast: sensor.general_forecast, retailer: Example, buy: 45, sell: 1 }   # Amber sensors; rates in cents
+```
+Dotted lines are a forecast: solar from the `detailedForecast` attribute, house use from the average of the last 7 days at that time, and the battery worked out from both. House use in kWh is added up from the recorded power.
 
 ### Lights
 With `front` or `groups`, the Lights page replaces the plain tiles. The house picture and weather come from the Home settings.

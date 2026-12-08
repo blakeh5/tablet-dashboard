@@ -19,6 +19,13 @@ function checkHome(home, fail) {
   }
 }
 
+function checkEnergy(energy, fail) {
+  if (energy.forecast && !Array.isArray(energy.forecast)) fail('energy: "forecast" must be a list of sensors, today first');
+  for (const key of ['arrays', 'devices']) if (energy[key] && (!Array.isArray(energy[key]) || energy[key].some((x) => !x?.name || !x.entity))) fail(`energy: "${key}" must be a list, each with a "name" and "entity"`);
+  for (const key of ['battery_kwh', 'reserve_kwh', 'standby_kw']) if (energy[key] != null && !(energy[key] >= 0)) fail(`energy: "${key}" must be a number`);
+  if (energy.prices && (!energy.prices.now || !energy.prices.forecast)) fail('energy: "prices" needs "now" and "forecast"');
+}
+
 function checkConfig(config) {
   const fail = (text) => { throw new Error(text); };
   const pages = config.pages || {};
@@ -40,6 +47,7 @@ function checkConfig(config) {
       if (page?.where && (typeof page.where !== 'object' || Array.isArray(page.where))) fail('calendar: "where" must give an entity for each name');
       if (page?.holidays && !page.holidays.entity) fail('calendar: "holidays" needs an "entity"');
     }
+    if (id === 'energy' && page) checkEnergy(page, fail);
     const grouped = id === 'lights' ? page?.groups : null;
     if (grouped && (!Array.isArray(grouped) || grouped.some((g) => !g?.name || !Array.isArray(g.tiles)))) fail('lights: "groups" must be a list, each with a "name" and "tiles"');
     const roomTiles = (grouped || []).flatMap((g) => g.tiles);

@@ -40,7 +40,7 @@ function ease(a, b, v) {
   return k * k * (3 - 2 * k);
 }
 
-// Next sunrise and sunset, rolled forward in case Home Assistant hasn't updated for a while.
+// Next sunrise and sunset, moved by whole days if Home Assistant hasn't updated for a while or `now` is another day.
 function sunTimes(hass, id, now) {
   const { next_rising: rising, next_setting: setting } = hass.states[id]?.attributes || {};
   let rise = Date.parse(rising);
@@ -50,9 +50,9 @@ function sunTimes(hass, id, now) {
     rise = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 6).getTime();
     set = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 19).getTime();
   }
-  if (rise <= now) rise += Math.ceil((now - rise + 1) / DAY) * DAY;
-  if (set <= now) set += Math.ceil((now - set + 1) / DAY) * DAY;
-  return { rise, set };
+  // A little over a day ahead is normal, as each day differs by a minute or two.
+  const roll = (t) => (t <= now || t > now + DAY + 5 * 60000 ? t + (Math.floor((now - t) / DAY) + 1) * DAY : t);
+  return { rise: roll(rise), set: roll(set) };
 }
 
 // What the scene looks like at one moment. `rise` and `set` are the next ones after `now`.
@@ -83,11 +83,12 @@ function sceneLook(now, { rise, set }, weather) {
   };
 }
 
+// The lines run over the garage roof, clear of the front LED strip and pillar lights.
 const LINES = [
-  { id: 'solar', name: 'Solar', colour: '#ffc65c', path: 'M1140 225V533', x: 60.4, y: 13 },
-  { id: 'house', name: 'House', colour: '#7cc0ff', path: 'M1140 533H800V640', x: 52.6, y: 69.1 },
-  { id: 'battery', name: 'Battery', colour: '#62d6a5', path: 'M1140 533H1418V576', x: 72.5, y: 69.1 },
-  { id: 'grid', name: 'Grid', colour: '#d3b3ff', path: 'M1140 515H1500V868H1672', x: 86.1, y: 92.2 },
+  { id: 'solar', name: 'Solar', colour: '#ffc65c', path: 'M1140 225V486', x: 60.4, y: 13 },
+  { id: 'house', name: 'House', colour: '#7cc0ff', path: 'M1140 486H940V405', x: 56.2, y: 43 },
+  { id: 'battery', name: 'Battery', colour: '#62d6a5', path: 'M1140 486H1535V640H1462', x: 72.5, y: 69.1 },
+  { id: 'grid', name: 'Grid', colour: '#d3b3ff', path: 'M1140 460H1672', x: 86.1, y: 42 },
 ];
 
 // Power along each line in kW. Below zero runs the line backwards; null means no reading.
@@ -97,12 +98,11 @@ function energyNow(hass, s) {
     const b = kilowatts(hass, minus);
     return a == null || b == null ? null : a - b;
   };
+  return { solar: kilowatts(hass, s.solar), house: kilowatts(hass, s.load), battery: net(s.charge, s.discharge), grid: net(s.sell, s.buy), level: numberOf(hass, s.battery) };
+}
+
+function energyLabels({ solar, house, battery, grid, level }) {
   const show = (kw) => (kw == null ? 'No reading' : `${Math.abs(kw).toFixed(1)} kW`);
-  const solar = kilowatts(hass, s.solar);
-  const house = kilowatts(hass, s.load);
-  const battery = net(s.charge, s.discharge);
-  const grid = net(s.sell, s.buy);
-  const level = numberOf(hass, s.battery);
   return {
     solar: { kw: solar, text: show(solar) },
     house: { kw: house, text: show(house) },
@@ -166,7 +166,7 @@ function createScene(app, settings) {
   const house = h('div', { class: 'house' }, Object.values(layers), beams.map((b) => b.el));
   if (settings.energy) {
     house.append(svg('svg', { class: 'lines', viewBox: `0 0 ${PICTURE.width} ${PICTURE.height}`, fill: 'none', 'aria-hidden': 'true' },
-      lines.map((l) => [l.base, l.flow]).flat(), svg('circle', { cx: 1140, cy: 533, r: 17, fill: '#162231' })), ...lines.map((l) => l.label));
+      lines.map((l) => [l.base, l.flow]).flat(), svg('circle', { cx: 1140, cy: 473, r: 20, fill: '#162231' })), ...lines.map((l) => l.label));
   }
   const el = h('div', { class: 'fill' }, sky, sun,
     svg('svg', { class: 'clouds', viewBox: '0 0 744 200', preserveAspectRatio: 'xMidYMin slice', 'aria-hidden': 'true' }, stars, clouds), house, rain, missing);
@@ -192,10 +192,11 @@ function createScene(app, settings) {
     el, sky, house,
     show() { pictures.start(); },
     hide() { pictures.stop(); },
-    update() {
+    // Shows now, or another moment: { time, condition, flow }.
+    update(moment) {
       const { hass, config } = app;
-      const now = Date.now();
-      const condition = hass.states[settings.weather]?.state;
+      const now = moment?.time ?? Date.now();
+      const condition = moment?.condition ?? hass.states[settings.weather]?.state;
       const look = sceneLook(now, sunTimes(hass, config.sun || 'sun.sun', now), WEATHER[condition]?.[0]);
       setStyle(sky, 'background', look.sky);
       setStyle(sun, 'left', look.sunX);
@@ -218,7 +219,7 @@ function createScene(app, settings) {
         }
       }
       if (settings.energy) {
-        const energy = energyNow(hass, settings.energy);
+        const energy = energyLabels(moment?.flow ?? energyNow(hass, settings.energy));
         for (const line of lines) {
           const { kw, text } = energy[line.id];
           const moving = kw != null && Math.abs(kw) >= 0.05;

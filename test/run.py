@@ -347,10 +347,77 @@ with sync_playwright() as p:
     page.screenshot(path=OUT / "lights-page.png")
     push("'sun.sun': st('below_horizon')"); page.clock.run_for(100); page.wait_for_timeout(100); page.screenshot(path=OUT / "lights-page-night.png")
 
+    # The Energy page: replay, forecast and the four tabs. Figures are from a real summer day
+    page.clock.set_system_time("2026-12-08T13:02:00")
+    page.evaluate("""() => {
+      const S = [0, 0, 0, 0, 0, 0.01, 0.36, 0.79, 3.07, 7.43, 9.29, 10.96, 11.67, 11.11, 11.14, 8.3, 6.25, 3.53, 1.58, 0.4, 0, 0, 0, 0];
+      const L = [0.34, 0.3, 0.34, 0.31, 0.32, 0.5, 0.28, 0.41, 0.57, 0.44, 0.72, 0.48, 1.61, 4.1, 2.94, 1.51, 2.39, 2.31, 1.49, 0.51, 0.48, 0.39, 0.34, 0.29];
+      const B = [87, 85, 82.5, 80, 78, 75, 73, 74, 78.5, 96.4, 100, 100, 100, 100, 100, 100, 100, 99.9, 97.8, 97.9, 95, 92, 90, 88];
+      const by = { 'sensor.pv': S, 'sensor.load': L, 'sensor.soc': B, 'sensor.out': S.map((s, i) => (s < L[i] ? L[i] - s + 0.1 : 0)), 'sensor.in': S.map(() => 0), 'sensor.buy': S.map(() => 0), 'sensor.sell': S.map((s, i) => Math.max(0, s - L[i])) };
+      window.failStats = false; window.asks = [];
+      const at = (n, hour = 0, min = 0) => { const t = new Date(); t.setDate(t.getDate() + n); t.setHours(hour, min, 0, 0); return t; };
+      const detail = (n) => Array.from({ length: 48 }, (_, i) => ({ period_start: at(n, Math.floor(i / 2), (i % 2) * 30).toISOString(), pv_estimate: S[Math.floor(i / 2)] * 0.8 }));
+      const price = (i) => { const t = new Date(Math.floor(Date.now() / 18e5) * 18e5 + i * 18e5); return { start_time: new Date(+t + 1000).toISOString(), end_time: new Date(+t + 18e5).toISOString(), spot_per_kwh: i === 13 ? 10.052 : i > 30 ? -0.08 : 0.12 }; };
+      const n = (v, u, extra = {}) => st(String(v), { unit_of_measurement: u, ...extra });
+      Object.assign(states, { 'sensor.pv': n(8200, 'W'), 'sensor.load': n(1.6, 'kW'), 'sensor.buy': n(0, 'kW'), 'sensor.sell': n(6.5, 'kW'), 'sensor.in': n(0, 'kW'), 'sensor.out': n(0, 'kW'), 'sensor.soc': n(96.4, '%'),
+        'sensor.made': n(55.2, 'kWh'), 'sensor.f1': n(68.3, 'kWh', { detailedForecast: detail(0) }), 'sensor.f2': n(70.1, 'kWh', { detailedForecast: detail(1) }), 'sensor.f3': n(66, 'kWh'), 'sensor.f4': n(62, 'kWh'), 'sensor.f5': n(47.7, 'kWh'), 'sensor.f6': n(67, 'kWh'), 'sensor.f7': n(68, 'kWh'),
+        'sensor.east': n(36, '%'), 'sensor.west': st('unavailable'), 'sensor.cin': n(5.6, 'kWh'), 'sensor.cout': n(3.1, 'kWh'), 'sensor.margin': n(10.2, 'kWh'), 'sensor.health': n(99, '%'),
+        'sensor.desk': n(73, 'W'), 'sensor.fridge': n(55, 'W'), 'sensor.vac': n(0, 'W'), 'sensor.wash': st('unavailable'),
+        'sensor.spot': n(0.35, '$/kWh', { spot_per_kwh: 0.066 }), 'sensor.ahead': n(0.35, '$/kWh', { forecasts: Array.from({ length: 48 }, (_, i) => price(i)) }) });
+      window.withStats = (hass) => ({ ...hass, callWS: async (m) => {
+        if (m.type === 'recorder/statistics_during_period') {
+          asks.push([m.period, m.start_time, m.end_time]);
+          if (failStats) throw new Error('x');
+          const step = m.period === 'hour' ? 36e5 : 3e5;
+          return Object.fromEntries(m.statistic_ids.map((id) => { const rows = []; for (let t = Date.parse(m.start_time); t < Date.parse(m.end_time); t += step) rows.push({ start: t, end: t + step, mean: by[id][new Date(t).getHours()] }); return [id, rows]; }));
+        }
+        if (m.type === 'history/history_during_period') return { [m.entity_ids[0]]: [{ s: 'sunny', lu: at(-1) / 1000 }, { s: 'rainy', lu: at(0, 3) / 1000 }, { s: 'unavailable', lu: at(0, 4) / 1000 }, { s: 'cloudy', lu: at(0, 9) / 1000 }] };
+        return hass.callWS(m);
+      } });
+      const list = (...names) => names.map(([name, entity]) => ({ name, entity }));
+      card.setConfig({ ...config, pages: { home: config.pages.home, energy: { solar_today: 'sensor.made', forecast: [1, 2, 3, 4, 5, 6, 7].map((i) => 'sensor.f' + i), arrays: list(['East', 'sensor.east'], ['West', 'sensor.west']),
+        battery_kwh: 20, reserve_kwh: 2, charged_today: 'sensor.cin', discharged_today: 'sensor.cout', margin: 'sensor.margin', health: 'sensor.health',
+        devices: list(['Desk', 'sensor.desk'], ['Bar fridge', 'sensor.fridge'], ['Vacuum', 'sensor.vac'], ['Washer', 'sensor.wash']), prices: { now: 'sensor.spot', forecast: 'sensor.ahead', retailer: 'Example', buy: 45, sell: 1 } } } });
+    }""")
+    energy_push = lambda js="": (page.evaluate(f"push({{{js}}}); card.hass = withStats(card.hass)"), page.clock.run_for(100))
+    energy_push("'sun.sun': st('above_horizon', {next_rising: new Date(2026, 11, 9, 5, 55).toISOString(), next_setting: new Date(2026, 11, 8, 20, 20).toISOString()}), 'weather.now': st('sunny', {temperature: 24})")
+    page.evaluate("asks = []"); nav("Energy").click(); page.clock.run_for(300); page.wait_for_timeout(200); page.clock.run_for(300)
+    en = page.locator(".energy"); enb = lambda name: en.get_by_role("button", name=name, exact=True); panel = page.locator(".en-panel")
+    spill_e = "[...document.querySelector('tablet-dashboard-screen').shadowRoot.querySelectorAll('.energy .card, .energy .column, .en-panel, .en-bar, .en-row')].filter(e => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map(e => e.className + ': ' + e.innerText)"
+    def shot(name):
+        assert not page.evaluate(spill_e), (name, page.evaluate(spill_e)); page.screenshot(path=OUT / f"energy-{name}.png")
+    assert sorted(a[0] for a in page.evaluate("asks")) == ["5minute", "5minute", "hour"]
+    has(page.locator(".en-when"), "Now, 1:02 pm"); has(en, "Solar 8.2 kW"); has(panel, "55.2 kWh"); has(panel, "68.3"); has(panel, "36%"); has(panel, "Tue")
+    shot("solar")
+    def scrub(hour): page.locator(".scrub").evaluate(f"(e) => {{ e.value = {int(hour * 12)}; e.dispatchEvent(new Event('input')); }}"); page.clock.run_for(50)
+    scrub(3.5); has(page.locator(".en-when"), "3:30 am"); has(en, "Solar 0.0 kW"); has(en, "House 0.3 kW"); has(en, "Battery 80%"); assert "forecast" not in page.locator(".en-when").inner_text()
+    assert en.locator(".rain").get_attribute("data-on") == "true" and en.locator(".house img").nth(2).evaluate("e => e.style.opacity") == "1"; shot("replay-night")
+    scrub(11); has(en, "Grid 10.5 kW out"); assert en.locator(".rain").get_attribute("data-on") == "false"
+    scrub(16); has(page.locator(".en-when"), "4:00 pm, forecast"); has(en, "Solar 5."); shot("replay-forecast")
+    scrub(23.95); has(page.locator(".en-when"), "11:55 pm, forecast"); level = en.locator(".energy-label", has_text="Battery").inner_text(); assert "80" < level.split()[1].strip("%") < "99", level
+    enb("Play day").click(); page.clock.run_for(2000); has(page.locator(".en-when"), "am"); enb("Pause").click(); stopped_at = page.locator(".en-when").inner_text(); page.clock.run_for(1000); assert page.locator(".en-when").inner_text() == stopped_at
+    enb("Play day").click(); page.clock.run_for(25_000); has(page.locator(".en-when"), "11:55 pm"); assert enb("Play day").is_visible()
+    enb("Yesterday").click(); has(page.locator(".en-when"), "Yesterday, 1:"); has(en, "House 4.1 kW"); shot("yesterday")
+    enb("Now").click(); has(page.locator(".en-when"), "Now,"); has(en, "House 1.6 kW")
+    enb("Battery").click(); has(panel, "96%"); has(panel, "19.3 kWh stored"); has(panel, "10.2 kWh"); has(panel, "99%"); assert page.locator(".en-ahead").count() == 1; shot("battery")
+    ahead = float(page.locator(".en-ahead .en-mark").inner_html().split()[0]); assert 14 < ahead < 18, ahead
+    enb("Use").click(); has(panel, "1.6 kW"); has(panel, "23.4 kWh"); has(panel, "73 W"); has(panel, "Vacuum"); has(panel, "Not reporting"); shot("use")
+    today_use = float([x for x in panel.inner_text().split("\n") if "kWh" in x][0].split()[0]); assert abs(today_use - 6.8) < 0.4, today_use
+    enb("Prices").click(); has(panel, "7c"); has(panel, "$10.05, 7:30 pm"); has(panel, "−8c"); has(panel, "45c"); has(panel, "From 4:30 am Wed"); shot("prices")
+    theme.click(); theme.click(); enb("Battery").click(); page.clock.run_for(50); shot("dark"); theme.click()
+    page.evaluate("failStats = true"); page.clock.run_for(290_000); page.mouse.click(300, 600); page.clock.run_for(20_000); has(page.locator(".en-note"), "History not updating")
+    page.evaluate("failStats = false"); page.clock.run_for(20_000); assert page.locator(".en-note").inner_text() == ""
+    # Over midnight, and back to Home when left alone
+    enb("Yesterday").click(); page.clock.set_system_time("2026-12-09T00:01:00"); page.clock.run_for(61_000); has(page.locator(".en-when"), "Now, 12:0")
+    enb("Prices").click(); enb("Play day").click(); page.clock.run_for(301_000); assert title() == "Home"
+    nav("Energy").click(); page.clock.run_for(100); has(page.locator(".en-when"), "Now,"); has(panel, "today so far")
+    # The older settings still work: the replay needs only the Home energy settings
+    page.evaluate("card.setConfig(config)"); energy_push(); nav("Energy").click(); page.clock.run_for(200); has(panel, "Not set up"); enb("Use").click(); has(panel, "house now")
+
     # Mistakes in the settings are explained
     for bad in ["{pages:{attic:{}}}", "{pages:{lights:{tiles:[{name:'x'}]}}}", "{pages:{home:{status:{type:'toString'}}}}", "{pages:{lights:{tiles:[{name:'x',tap:{service:'a.b'}}]}}}",
                 "{pages:{home:{energy:{solar:'a.b'}}}}", "{pages:{home:{lights:[{name:'x'}]}}}", "{pages:{home:{music:{players:[],start:{name:'x'}}}}}",
-                "{pages:{lights:{groups:[{name:'x'}]}}}", "{pages:{calendar:{holidays:{}}}}", "{pages:{lights:{groups:[{name:'x',tiles:[{name:'y'}]}]}}}"]:
+                "{pages:{lights:{groups:[{name:'x'}]}}}", "{pages:{calendar:{holidays:{}}}}", "{pages:{energy:{forecast:'a.b'}}}", "{pages:{energy:{arrays:[{name:'x'}]}}}", "{pages:{energy:{prices:{}}}}", "{pages:{lights:{groups:[{name:'x',tiles:[{name:'y'}]}]}}}"]:
         assert page.evaluate(f"(() => {{ try {{ document.createElement('tablet-dashboard').setConfig({bad}); return '' }} catch (e) {{ return e.message }} }})()"), bad
     assert not errors, errors
     browser.close()
