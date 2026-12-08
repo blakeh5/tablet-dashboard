@@ -69,7 +69,7 @@ class TabletDashboardCard extends HTMLElement {
   setConfig(config) {
     const checked = checkConfig(config);
     this.app?.stop();
-    this.app = new DashboardApp(checked, { onExit: () => this.exit() });
+    this.app = new DashboardApp(checked, { onExit: () => this.exit(), onHistory: (entityId, view) => this.moreInfo(entityId, view) });
     if (this._hass) this.app.setHass(this._hass);
     this.refresh();
   }
@@ -90,6 +90,11 @@ class TabletDashboardCard extends HTMLElement {
 
   connectedCallback() { this.refresh(); }
   disconnectedCallback() { this.exited = false; clearTimeout(this.returnTimer); this.app?.stop(); }
+
+  // Asked from the card itself: the screen sits outside Home Assistant, which wouldn't hear it.
+  moreInfo(entityId, view) {
+    this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId, view }, bubbles: true, composed: true }));
+  }
 
   // Comes back by itself, so a wall tablet isn't left on the Home Assistant menu.
   exit() {

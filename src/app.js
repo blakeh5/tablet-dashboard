@@ -3,9 +3,10 @@ const THEMES = { auto: 'Auto', light: 'Light', dark: 'Dark' };
 const DESIGN = { width: 1280, height: 800 };
 
 class DashboardApp {
-  constructor(config, { onExit }) {
+  constructor(config, { onExit, onHistory }) {
     this.config = config;
     this.onExit = onExit;
+    this.onHistory = onHistory;
     this.hass = null;
     this.connected = true;
     this.page = null;
@@ -26,6 +27,7 @@ class DashboardApp {
     this.nav = PAGES.map((page) => {
       const status = h('span', { class: 'nav-status' });
       const el = h('button', { class: 'nav', type: 'button', onclick: () => { haptic(this.host); this.open(page.id); } }, icon(page.icon), h('span', { class: 'nav-name' }, page.name), status);
+      holdHistory(el, () => statusEntity(this.hass, this.config.pages[page.id]?.status));
       return { page, el, status };
     });
     this.themeButton = h('button', { class: 'theme', type: 'button', 'aria-label': 'Light, dark or auto. Hold for options.' });
@@ -36,6 +38,7 @@ class DashboardApp {
     this.options = this.drawOptions();
     this.stage = h('div', { class: 'stage' }, h('nav', { 'aria-label': 'Pages' }, this.nav.map((n) => n.el), this.themeButton), this.main, this.notice, this.toastEl, this.options);
     this.root.append(h('style', {}, STYLE), this.stage);
+    this.dropHold = watchHolds(this, this.root);
     // Vibrate on every control except the side buttons and theme button, which do their own.
     this.main.addEventListener('click', (e) => {
       const button = e.target.closest?.('button');
@@ -79,6 +82,7 @@ class DashboardApp {
       h('button', { type: 'button', onclick: () => location.reload() }, 'Reload'),
       h('button', { type: 'button', onclick: () => { close(); this.onExit(); } }, 'Show Home Assistant menu'),
       h('button', { type: 'button', class: 'strong', onclick: close }, 'Close'),
+      h('p', {}, 'History: tap a figure, or hold a button.'),
       h('p', {}, `Version ${VERSION}`));
     return h('div', { class: 'shade', hidden: '', onclick: (e) => { if (e.target === e.currentTarget) close(); } }, sheet);
   }
@@ -89,8 +93,9 @@ class DashboardApp {
     if (!document.getElementById('tablet-dashboard-fonts')) document.head.append(h('style', { id: 'tablet-dashboard-fonts' }, FONTS));
     document.body.append(this.host);
     window.addEventListener('resize', this.fit);
-    this.host.addEventListener('pointerdown', this.touched, { passive: true });
-    this.host.addEventListener('keydown', this.touched);
+    // The whole window, so that using Home Assistant's history window counts too.
+    window.addEventListener('pointerdown', this.touched, true);
+    window.addEventListener('keydown', this.touched, true);
     this.systemDark.addEventListener('change', this.applyTheme);
     this.fit();
     this.applyTheme();
@@ -104,8 +109,9 @@ class DashboardApp {
     this.running = false;
     this.built[this.page]?.hide?.();
     window.removeEventListener('resize', this.fit);
-    this.host.removeEventListener('pointerdown', this.touched);
-    this.host.removeEventListener('keydown', this.touched);
+    window.removeEventListener('pointerdown', this.touched, true);
+    window.removeEventListener('keydown', this.touched, true);
+    this.dropHold();
     this.systemDark.removeEventListener('change', this.applyTheme);
     for (const t of ['idleTimer', 'clockTimer', 'lostTimer', 'toastTimer']) { clearTimeout(this[t]); this[t] = 0; }
     cancelAnimationFrame(this.frame);
@@ -175,7 +181,19 @@ class DashboardApp {
   touched() {
     clearTimeout(this.idleTimer);
     const minutes = this.config.idle_minutes ?? 5;
-    if (minutes > 0) this.idleTimer = setTimeout(() => { this.options.hidden = true; this.open('home'); Object.values(this.built).forEach((p) => p.idle?.()); }, minutes * 60000);
+    if (minutes > 0) this.idleTimer = setTimeout(() => { this.options.hidden = true; this.closeHistory(); this.open('home'); Object.values(this.built).forEach((p) => p.idle?.()); }, minutes * 60000);
+  }
+
+  // Opens on the history view, which has no switches on it.
+  openHistory(entityId, view = 'history') {
+    if (!this.running || !entityId || !this.hass?.states[entityId]) return;
+    if (!this.connected) return this.toast('No connection to Home Assistant');
+    this.onHistory(entityId, view);
+  }
+
+  // Home Assistant closes its window on "back", which it marks in the browser history.
+  closeHistory() {
+    if (window.history.state?.dialog === 'ha-more-info-dialog') window.history.back();
   }
 
   // Once a minute, on the minute, for the clock and event times.

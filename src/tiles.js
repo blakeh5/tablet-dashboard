@@ -4,6 +4,7 @@ function createTile(app, tile, look = '') {
   const el = h('button', { class: look || 'tile', type: 'button', onclick: tap }, h('span', { class: 'tile-name' }, tile.name), state);
   let busy = false;
   let asking = 0;
+  holdHistory(el, tile.entity);
 
   async function tap() {
     if (busy || !app.connected || (tile.entity && problem(app.hass, tile.entity))) return;

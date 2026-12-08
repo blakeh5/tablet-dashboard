@@ -5,14 +5,14 @@ const ENERGY_TABS = { solar: 'Solar', battery: 'Battery', use: 'Use', prices: 'P
 const shortHour = (time) => { const t = new Date(time).getHours(); return `${t % 12 || 12} ${t < 12 ? 'am' : 'pm'}`; };
 const kwh = (n) => (n == null ? 'No data' : `${n.toFixed(1)} kWh`);
 
-function figure(big, small) { return h('div', {}, h('div', { class: 'en-big' }, big), h('div', { class: 'mute' }, small)); }
-function factRows(list) { return h('div', { class: 'en-rows' }, list.map(([name, value]) => h('div', { class: 'en-row' }, h('span', { class: 'mute' }, name), h('b', {}, value)))); }
-function barRows(list, colour) {
-  return h('div', { class: 'en-bars' }, list.map(({ name, text, part, fill }) => {
+function figure(app, id, big, small) { return historyTap(app, id, { class: 'en-figure' }, h('div', { class: 'en-big' }, big), h('div', { class: 'mute' }, small)); }
+function factRows(app, list) { return h('div', { class: 'en-rows' }, list.map(([name, value, id]) => historyTap(app, id, { class: 'en-row' }, h('span', { class: 'mute' }, name), h('b', {}, value)))); }
+function barRows(app, list, colour) {
+  return h('div', { class: 'en-bars' }, list.map(({ name, text, part, fill, id }) => {
     const bar = h('span', {});
     bar.style.width = `${Math.max(0, Math.min(100, part * 100)).toFixed(1)}%`;
     bar.style.background = `var(--${fill || colour})`;
-    return h('div', { class: 'en-bar' }, h('span', {}, name), h('span', { class: 'en-track', 'aria-hidden': 'true' }, bar), h('b', {}, text));
+    return historyTap(app, id, { class: 'en-bar' }, h('span', {}, name), h('span', { class: 'en-track', 'aria-hidden': 'true' }, bar), h('b', {}, text));
   }));
 }
 
@@ -96,7 +96,8 @@ function energyPage(app, page, settings) {
   const play = h('button', { class: 'quick', type: 'button', onclick: () => (playing ? stop() : start()) });
   const nowButton = h('button', { class: 'quick', type: 'button', onclick: () => { stop(); reset(); } }, 'Now');
   const note = h('div', { class: 'en-note mute' });
-  const key = (name, colour) => { const dash = h('i', {}); dash.style.background = `var(--${colour})`; return h('span', { class: 'en-key' }, dash, name); };
+  // The chart's key opens the history of each line.
+  const key = (name, colour, id) => { const dash = h('i', {}); dash.style.background = `var(--${colour})`; return historyTap(app, id, { class: 'en-key', 'aria-label': `${name} history` }, dash, name); };
 
   function reset() { state.day = 'today'; state.at = null; if (app.hass) update(); }
   function pickDay(day) {
@@ -179,8 +180,8 @@ function energyPage(app, page, settings) {
         const { hass } = app;
         return {
           made: numberOf(hass, settings.solar_today), why: missing(settings.solar_today),
-          week: (settings.forecast || []).map((id, i) => ({ day: DAYS[new Date(midnight(Date.now(), i)).getDay()], value: numberOf(hass, id) })),
-          arrays: (settings.arrays || []).map((a) => ({ name: a.name, value: numberOf(hass, a.entity), why: missing(a.entity) })),
+          week: (settings.forecast || []).map((id, i) => ({ day: DAYS[new Date(midnight(Date.now(), i)).getDay()], value: numberOf(hass, id), id })),
+          arrays: (settings.arrays || []).map((a) => ({ name: a.name, id: a.entity, value: numberOf(hass, a.entity), why: missing(a.entity) })),
         };
       },
       draw({ made, why, week, arrays }) {
@@ -188,16 +189,16 @@ function energyPage(app, page, settings) {
         const most = Math.max(made ?? 0, expect ?? 0, 1);
         const best = Math.max(1, ...week.map((d) => d.value ?? 0));
         return [
-          figure(made == null ? why : kwh(made), 'today so far'),
-          week.length ? barRows([{ name: 'Actual', text: made == null ? '–' : made.toFixed(1), part: (made ?? 0) / most }, { name: 'Forecast', text: expect == null ? '–' : expect.toFixed(1), part: (expect ?? 0) / most, fill: 'mute' }], 'solar') : null,
+          figure(app, settings.solar_today, made == null ? why : kwh(made), 'today so far'),
+          week.length ? barRows(app, [{ name: 'Actual', id: settings.solar_today, text: made == null ? '–' : made.toFixed(1), part: (made ?? 0) / most }, { name: 'Forecast', id: week[0]?.id, text: expect == null ? '–' : expect.toFixed(1), part: (expect ?? 0) / most, fill: 'mute' }], 'solar') : null,
           week.length ? h('h2', {}, 'Forecast, kWh') : null,
           week.length ? h('div', { class: 'en-week' }, week.map((d) => {
             const bar = h('span', { class: 'en-column', 'aria-hidden': 'true' });
             bar.style.height = `${Math.round((d.value ?? 0) / best * 122)}px`;
-            return h('div', {}, h('b', {}, d.value == null ? '–' : `${Math.round(d.value)}`), bar, h('span', { class: 'mute' }, d.day));
+            return historyTap(app, d.id, { class: 'en-day-column' }, h('b', {}, d.value == null ? '–' : `${Math.round(d.value)}`), bar, h('span', { class: 'mute' }, d.day));
           })) : null,
           arrays.length ? h('h2', {}, 'Arrays now') : null,
-          arrays.length ? barRows(arrays.map((a) => ({ name: a.name, text: a.value == null ? '–' : `${Math.round(a.value)}%`, part: (a.value ?? 0) / 100 })), 'solar') : null,
+          arrays.length ? barRows(app, arrays.map((a) => ({ name: a.name, id: a.id, text: a.value == null ? '–' : `${Math.round(a.value)}%`, part: (a.value ?? 0) / 100 })), 'solar') : null,
         ];
       },
     },
@@ -211,11 +212,11 @@ function energyPage(app, page, settings) {
         return {
           level: numberOf(hass, source.battery), why: missing(source.battery), until, waiting: !typical && !failed,
           points: shown.length && until - shown.at(-1).at <= 2 * SLOT ? shown.filter((_r, i) => i % 3 === 0 || i === shown.length - 1).map((r) => [r.at, Math.round(r.battery * 10) / 10]) : [],
-          facts: [['Charged today', settings.charged_today], ['Used today', settings.discharged_today], ['Margin above minimum', settings.margin], ['Battery health', settings.health, '%']].filter(([, id]) => id).map(([name, id, unit]) => [name, value(id, unit)]),
+          facts: [['Charged today', settings.charged_today], ['Used today', settings.discharged_today], ['Margin above minimum', settings.margin], ['Battery health', settings.health, '%']].filter(([, id]) => id).map(([name, id, unit]) => [name, value(id, unit), id]),
         };
       },
       draw({ level, why, until, waiting, points, facts }) {
-        const out = [figure(level == null ? why : `${Math.round(level)}%`, level == null ? '' : `${(level / 100 * capacity).toFixed(1)} kWh stored`), h('h2', {}, 'Forecast to 8 am')];
+        const out = [figure(app, source.battery, level == null ? why : `${Math.round(level)}%`, level == null ? '' : `${(level / 100 * capacity).toFixed(1)} kWh stored`), h('h2', {}, 'Forecast to 8 am')];
         if (points.length) {
           const from = points[0][0];
           const x = (t) => (t - from) / (until - from) * 346;
@@ -225,15 +226,15 @@ function energyPage(app, page, settings) {
           const mid = Math.round((from + until) / 2 / HOUR * 2) / 2 * HOUR;
           const marks = new Date(mid).getMinutes() ? mid + HOUR / 2 : mid;
           const amount = `${(end / 100 * capacity).toFixed(1)} kWh`;
-          out.push(svg('svg', { class: 'en-ahead', viewBox: '0 0 346 186', role: 'img', 'aria-label': `Battery forecast, ${amount} at 8 am` },
+          out.push(historyTap(app, source.battery, { class: 'en-open', 'aria-label': `Battery forecast, ${amount} at 8 am. Battery history` }, svg('svg', { class: 'en-ahead', viewBox: '0 0 346 186', role: 'img', 'aria-label': `Battery forecast, ${amount} at 8 am` },
             svg('path', { d: `M${path}L346 ${y(end).toFixed(1)}V160H0Z`, style: 'fill:var(--raise)' }),
             svg('path', { d: `M${path}L346 ${y(end).toFixed(1)}`, fill: 'none', 'stroke-width': 4, 'stroke-linejoin': 'round', style: 'stroke:var(--bat)' }),
             svg('path', { d: 'M0 160H346', style: 'stroke:var(--line)' }),
             svg('text', { x: 0, y: 181, class: 'en-axis' }, 'Now'), svg('text', { x: x(marks).toFixed(1), y: 181, class: 'en-axis', 'text-anchor': 'middle' }, shortHour(marks)), svg('text', { x: 346, y: 181, class: 'en-axis', 'text-anchor': 'end' }, '8 am'),
             // Below the line when there is room, otherwise above it.
-            svg('text', { x: 342, y: (y(end) < 112 ? y(end) + 28 : y(end) - 34).toFixed(1), class: 'en-mark', 'text-anchor': 'end' }, amount)));
+            svg('text', { x: 342, y: (y(end) < 112 ? y(end) + 28 : y(end) - 34).toFixed(1), class: 'en-mark', 'text-anchor': 'end' }, amount))));
         } else out.push(h('p', { class: 'en-empty mute' }, waiting ? 'Loading' : 'No forecast'));
-        out.push(factRows(facts));
+        out.push(factRows(app, facts));
         return out;
       },
     },
@@ -242,12 +243,12 @@ function energyPage(app, page, settings) {
       read() {
         const { hass } = app;
         const now = Date.now();
-        const devices = (settings.devices || []).map((d) => ({ name: d.name, watts: (kilowatts(hass, d.entity) ?? NaN) * 1000 }));
+        const devices = (settings.devices || []).map((d) => ({ name: d.name, id: d.entity, watts: (kilowatts(hass, d.entity) ?? NaN) * 1000 }));
         const round = (n) => (n == null ? null : Math.round(n * 10) / 10);
         return {
           load: kilowatts(hass, source.load), why: missing(source.load), waiting: !today && !failed,
           today: today && round(energyOf(today, 'load', now)), yesterday: yesterday && round(energyOf(yesterday, 'load', now)),
-          on: devices.filter((d) => d.watts >= 1).map((d) => ({ name: d.name, watts: Math.round(d.watts) })).sort((a, b) => b.watts - a.watts).slice(0, 6),
+          on: devices.filter((d) => d.watts >= 1).map((d) => ({ name: d.name, id: d.id, watts: Math.round(d.watts) })).sort((a, b) => b.watts - a.watts).slice(0, 6),
           off: devices.filter((d) => d.watts < 1).map((d) => d.name), lost: devices.filter((d) => Number.isNaN(d.watts)).map((d) => d.name), any: devices.length > 0,
         };
       },
@@ -255,10 +256,10 @@ function energyPage(app, page, settings) {
         const most = Math.max(a ?? 0, b ?? 0, 1);
         const list = (name, names) => (names.length ? h('div', {}, h('h2', {}, name), h('p', { class: 'en-names mute' }, names.join(', '))) : null);
         return [
-          figure(load == null ? why : `${load.toFixed(1)} kW`, 'house now'),
-          barRows([['Today', a], ['Yesterday', b]].map(([name, v]) => ({ name, text: waiting ? '–' : kwh(v), part: (v ?? 0) / most })), 'use'),
+          figure(app, source.load, load == null ? why : `${load.toFixed(1)} kW`, 'house now'),
+          barRows(app, [['Today', a], ['Yesterday', b]].map(([name, v]) => ({ name, id: source.load, text: waiting ? '–' : kwh(v), part: (v ?? 0) / most })), 'use'),
           any ? h('h2', {}, 'On now') : null,
-          on.length ? barRows(on.map((d) => ({ name: d.name, text: `${d.watts} W`, part: d.watts / on[0].watts })), 'use') : any ? h('p', { class: 'en-names mute' }, 'Nothing') : null,
+          on.length ? barRows(app, on.map((d) => ({ name: d.name, id: d.id, text: `${d.watts} W`, part: d.watts / on[0].watts })), 'use') : any ? h('p', { class: 'en-names mute' }, 'Nothing') : null,
           list('Off', off), list('Not reporting', lost),
         ];
       },
@@ -273,7 +274,7 @@ function energyPage(app, page, settings) {
       },
       draw({ spot, why, bars }) {
         const s = settings.prices;
-        const out = [figure(spot == null ? why : money(spot), 'wholesale now, per kWh'), h('h2', {}, 'Next 24 hours')];
+        const out = [figure(app, s.now, spot == null ? why : money(spot), 'wholesale now, per kWh'), h('h2', {}, 'Next 24 hours')];
         if (bars.length) {
           const high = bars.reduce((a, b) => (b.cents > a.cents ? b : a));
           const low = bars.reduce((a, b) => (b.cents < a.cents ? b : a));
@@ -291,17 +292,17 @@ function energyPage(app, page, settings) {
           });
           const hours = bars.filter((b) => new Date(b.at).getMinutes() === 0 && new Date(b.at).getHours() % 6 === 0 && x(b.at) > 14 && x(b.at) < 326);
           const peak = x(high.at);
-          out.push(svg('svg', { class: 'en-prices', viewBox: '0 0 346 186', role: 'img', 'aria-label': `Wholesale price forecast, highest ${money(high.cents)} at ${moment(high.at)}, lowest ${money(low.cents)} at ${moment(low.at)}` },
+          out.push(historyTap(app, s.now, { class: 'en-open', 'aria-label': 'Price history' }, svg('svg', { class: 'en-prices', viewBox: '0 0 346 186', role: 'img', 'aria-label': `Wholesale price forecast, highest ${money(high.cents)} at ${moment(high.at)}, lowest ${money(low.cents)} at ${moment(low.at)}` },
             columns, svg('path', { d: `M0 ${zero.toFixed(1)}H346`, style: 'stroke:var(--mute)' }),
             svg('text', { x: Math.max(0, Math.min(346, peak)).toFixed(1), y: 20, class: 'en-mark', 'text-anchor': peak < 70 ? 'start' : peak > 276 ? 'end' : 'middle' }, money(high.cents)),
-            hours.map((b) => svg('text', { x: x(b.at).toFixed(1), y: 181, class: 'en-axis', 'text-anchor': 'middle' }, shortHour(b.at)))));
+            hours.map((b) => svg('text', { x: x(b.at).toFixed(1), y: 181, class: 'en-axis', 'text-anchor': 'middle' }, shortHour(b.at))))));
           const first = bars.findIndex((b) => b.cents < 0);
           const back = bars.findIndex((b, i) => i > first && b.cents >= 0);
           const until = back < 0 ? '' : moment(bars[back].at);
-          out.push(factRows([['Highest', `${money(high.cents)}, ${moment(high.at)}`], ['Lowest', `${money(low.cents)}, ${moment(low.at)}`],
+          out.push(factRows(app, [['Highest', `${money(high.cents)}, ${moment(high.at)}`], ['Lowest', `${money(low.cents)}, ${moment(low.at)}`],
             ['Below zero', first < 0 ? 'No' : first === 0 ? (until ? `Until ${until}` : 'All day') : `From ${moment(bars[first].at)}`]]));
         } else out.push(h('p', { class: 'en-empty mute' }, 'No forecast'));
-        if (s.buy != null || s.sell != null) out.push(h('h2', {}, `${s.retailer ? `${s.retailer} ` : 'Your '}rates`), factRows([['Buy', s.buy], ['Feed-in', s.sell]].filter(([, v]) => v != null).map(([name, v]) => [name, money(v)])));
+        if (s.buy != null || s.sell != null) out.push(h('h2', {}, `${s.retailer ? `${s.retailer} ` : 'Your '}rates`), factRows(app, [['Buy', s.buy], ['Feed-in', s.sell]].filter(([, v]) => v != null).map(([name, v]) => [name, money(v)])));
         return out;
       },
     },
@@ -350,7 +351,7 @@ function energyPage(app, page, settings) {
       h('div', { class: 'column' },
         h('section', { class: 'scene lights-scene', 'aria-label': 'House' }, scene.el, title),
         h('section', { class: 'card en-day', 'aria-label': 'Day' },
-          h('div', { class: 'en-top' }, key('Solar', 'solar'), key('House', 'use'), key('Battery', 'bat'), h('span', { class: 'en-buttons' }, other, play, nowButton)),
+          h('div', { class: 'en-top' }, key('Solar', 'solar', source.solar), key('House', 'use', source.load), key('Battery', 'bat', source.battery), h('span', { class: 'en-buttons' }, other, play, nowButton)),
           h('div', { class: 'en-plot' }, drawing, note), scrub)),
       h('div', { class: 'column' }, h('div', { class: 'segments en-tabs' }, tabs.map(([, el]) => el)), panel)),
     update,

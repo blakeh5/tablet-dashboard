@@ -78,7 +78,7 @@ function freeText(events, name, now, to) {
 }
 
 // Draws into `el`. `open(day)` shows that day in full.
-function drawTimeline(el, { events, people, now, open }) {
+function drawTimeline(el, { app, where, events, people, now, open }) {
   const names = Object.keys(people);
   const scale = timeScale(now);
   const inView = events.filter((e) => e.start < scale.to && (e.end > scale.from || e.start >= scale.from));
@@ -91,7 +91,7 @@ function drawTimeline(el, { events, people, now, open }) {
   const dayName = (d) => (sameDay(d, now) ? 'Today' : sameDay(d, addDays(now, 1)) ? 'Tomorrow' : LONG_DAYS[d.getDay()]);
 
   const heads = [...names, ...(other ? [null] : [])].map((name) => {
-    const head = h('div', { class: 'tl-head' }, h('b', {}, name || 'Other'),
+    const head = historyTap(app, where?.[name], { class: 'tl-head' }, h('b', {}, name || 'Other'),
       name ? h('span', { class: 'tl-free' }, freeText(events, name, now, scale.to)) : null,
       name ? h('span', { class: 'tl-at' }) : null);
     head.style.background = name ? people[name] : NOBODY_BG;

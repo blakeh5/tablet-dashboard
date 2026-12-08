@@ -48,6 +48,7 @@ function lightsScene(app, home, front) {
     const el = pushButton({ class: 'spot', 'aria-label': FRONT[key] }, () => run(FRONT[key], problem(app.hass, front[key]) ? [] : [power(!isOn(front[key]), [front[key]])]), dot);
     el.style.left = `${x / PICTURE.width * 100}%`;
     el.style.top = `${y / PICTURE.height * 100}%`;
+    holdHistory(el, front[key]);
     return { key, el, dot };
   });
   scene.house.append(...spots.map((s) => s.el));
@@ -96,6 +97,8 @@ function frontCard(app, front) {
 
   const switches = [['Pillars', PILLARS], ['Plants', ['plants']], ['LED strip', ['strip']]].filter(([, keys]) => keys.some((k) => front[k])).map(([name, keys]) => {
     const button = toggleButton('fav', name, () => run(name, usable(keys).length ? [power(!usable(keys).some(isOn), usable(keys))] : []));
+    // The pillars are four lights, so their histories are on the buttons on the picture.
+    if (keys.length === 1) holdHistory(button.el, front[keys[0]]);
     return { ...button, keys };
   });
 

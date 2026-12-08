@@ -237,7 +237,7 @@ function calendarPage(app, page, settings) {
     });
     names.forEach((name, r) => {
       const at = h('span', { class: 'cal-at' });
-      const lane = h('div', { class: 'cal-lane' }, h('span', {}, name), at);
+      const lane = historyTap(app, settings.where?.[name], { class: 'cal-lane' }, h('span', {}, name), at);
       lane.style.background = people[name];
       lane.dataset.person = name;
       nodes.push(place(lane, r + 2, 1));
@@ -301,7 +301,7 @@ function calendarPage(app, page, settings) {
       drawn = key;
       if (showing === 'Week') drawWeek(today);
       else if (showing === 'Month') drawMonth(today);
-      else drawTimeline(timeline, { events: allEvents(), people, now: new Date(), open: showDay });
+      else drawTimeline(timeline, { app, where: settings.where, events: allEvents(), people, now: new Date(), open: showDay });
       if (open != null) drawSheet();
     }
     for (const lane of el.querySelectorAll('[data-person]')) {

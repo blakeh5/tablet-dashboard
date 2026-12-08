@@ -10,6 +10,7 @@ OUT.mkdir(exist_ok=True)
 
 SETUP = """() => {
   window.calls = []; window.buzz = 0; window.failNext = false;
+  window.opened = []; document.addEventListener('hass-more-info', (e) => opened.push([e.detail.entityId, e.detail.view]));
   navigator.vibrate = () => { window.buzz++; return true; };
   const st = (state, attributes = {}) => ({ state, attributes });
   const d = new Date(Date.now() + 2 * 864e5), p = (n) => String(n).padStart(2, '0');
@@ -148,6 +149,38 @@ with sync_playwright() as p:
     page.clock.run_for(11_000); assert card("Music").is_hidden()
     push(song)
 
+    # History: tap a figure, hold a button. The window is asked for from the card, so Home Assistant hears it
+    def opened():
+        page.clock.run_for(10); out = page.evaluate("opened"); page.evaluate("opened = []"); return out
+    def press(locator, ms=700):
+        locator.hover(); page.mouse.down(); page.clock.run_for(ms); assert page.evaluate("opened") == []; page.mouse.up(); return opened()
+    past = lambda entity: [[entity, "history"]]
+    push("'sensor.buy': st('0', {unit_of_measurement: 'kW'}), 'sensor.sell': st('3.2', {unit_of_measurement: 'kW'})")
+    opened(); calls()
+    label = lambda name: home.locator(".energy-label", has_text=name)
+    for name, entity in [("Solar", "sensor.pv"), ("House", "sensor.load"), ("Battery", "sensor.soc"), ("Grid", "sensor.sell")]:
+        label(name).click(); assert opened() == past(entity), name
+    push("'sensor.sell': st('0', {unit_of_measurement: 'kW'}), 'sensor.buy': st('1', {unit_of_measurement: 'kW'})")
+    label("Grid").click(); assert opened() == past("sensor.buy") and title() == "Home"
+    home.locator(".weather-now").click(); assert opened() == [["weather.now", "info"]]
+    button("Temperature history").click(); assert opened() == past("sensor.t")
+    button("Air con history").click(); assert opened() == past("climate.ac") and calls() == [] and title() == "Home"
+    # A hold opens history and does not switch; a tap switches and opens nothing
+    assert press(button("Lamp two")) == past("light.b") and calls() == []
+    button("Lamp two").click(); assert calls() == ["homeassistant.toggle"] and opened() == []
+    assert press(button("Lamp two"), 200) == past("light.b")[:0] and calls() == ["homeassistant.toggle"]
+    assert press(home.locator(".fav", has_text="Theatre LED")) == past("light.dead")
+    assert press(button("Turn off")) == past("climate.ac") and calls() == []
+    assert press(home.locator(".alarm")) == past("alarm_control_panel.a") and title() == "Home"
+    assert press(nav("Energy")) == past("sensor.pv") and title() == "Home"
+    assert press(nav("Air con")) == past("sensor.t") and title() == "Home"
+    nav("Music").hover(); page.mouse.down(); page.clock.run_for(700); page.mouse.up(); assert opened() == [] and title() == "Music"; nav("Home").click()
+    # Sliding off is not a hold
+    button("Lamp two").hover(); page.mouse.down(); page.mouse.move(5, 5); page.clock.run_for(700); page.mouse.up(); assert opened() == [] and calls() == []
+    button("Rooms").click(); assert press(home.locator(".room").nth(0)) == past("sensor.t") and title() == "Home"; button("Energy").click()
+    push(connected="false"); button("Temperature history").click(); assert opened() == []; push()
+    push("'sensor.buy': st('0', {unit_of_measurement: 'kW'}), 'sensor.sell': st('3.2', {unit_of_measurement: 'kW'})"); push(song); calls()
+
     # Home: calendar
     rows = [r.inner_text().replace("\n", " ") for r in page.locator(".event").all()]
     assert len(rows) == 5 and rows[0] == "Today All day Reminder: bins" and "Dentist 2pm in town" in rows[1] and "Alex Sam" in rows[4], rows
@@ -197,6 +230,8 @@ with sync_playwright() as p:
     assert [s_[1] for s_ in spot("Not next")] == ["2", "4"] and spot("Weekend away")[0][2] == "span 3", (spot("Not next"), spot("Weekend away"))
     assert len(spot("Weekend away")) == 4 and spot("Bins out")[0][1] == "5" and not spot("Show Day") and spot("Our Day")[0][1] == "5"
     has(week.locator(".cal-block.tight").first, "Three"); has(week, "5:30 to 7:30 pm"); has(page.locator(".cal-later"), "Reveal")
+    week.locator(".cal-lane", has_text="Alex").click(); assert opened() == past("person.a")
+    assert week.locator("button.cal-lane").count() == 2
     fit = "[...document.querySelector('tablet-dashboard-screen').shadowRoot.querySelectorAll('.cal-week, .cal-day, .cal-lane, .cal-block, .cal-cell, .cal-month, .cal-later')].filter(e => e.getClientRects().length && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1)).map(e => e.className + ': ' + e.innerText)"
     assert not page.evaluate(fit), page.evaluate(fit)
     page.screenshot(path=OUT / "calendar-week.png")
@@ -218,6 +253,7 @@ with sync_playwright() as p:
     spill_t = "[...document.querySelector('tablet-dashboard-screen').shadowRoot.querySelectorAll('.cal-timeline, .tl-head, .tl-body')].filter(e => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map(e => e.className + ': ' + e.innerText)"
     assert not page.evaluate(spill_t), page.evaluate(spill_t)
     page.screenshot(path=OUT / "calendar-timeline.png")
+    line.locator(".tl-head", has_text="Sam").click(); assert opened() == past("person.s")
     block("Blood").click(); has(page.locator(".cal-sheet"), "Blood donation"); page.locator(".cal-sheet").get_by_text("Close").click()
     page.evaluate("cal.push({ start: new Date(Date.now() - 6e5).toISOString(), end: new Date(Date.now() + 18e5).toISOString(), summary: 'Alex: On now' }, { start: new Date(Date.now() + 12e5).toISOString(), end: new Date(Date.now() + 54e5).toISOString(), summary: 'Alex: Overlaps' })")
     page.evaluate("card.hass = { ...card.hass, states: { ...card.hass.states, 'calendar.a': { ...card.hass.states['calendar.a'], last_updated: 'z' } } }"); page.clock.run_for(1100)
@@ -276,6 +312,14 @@ with sync_playwright() as p:
     # Idle return, restarted by a touch
     page.clock.run_for(200_000); tile("Lamp").click(); page.clock.run_for(200_000); assert title() == "Lights"
     page.clock.run_for(101_000); assert title() == "Home"
+
+    # The history window: touches in it keep the page open, and the idle return closes it
+    nav("Lights").click()
+    page.evaluate("history.pushState({ dialog: 'ha-more-info-dialog' }, ''); window.backs = 0; history.back = () => { window.backs++; }; 0")
+    page.clock.run_for(200_000); page.evaluate("document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))")
+    page.clock.run_for(200_000); assert title() == "Lights" and page.evaluate("backs") == 0
+    page.clock.run_for(101_000); assert title() == "Home" and page.evaluate("backs") == 1
+    page.evaluate("history.replaceState(null, '')"); page.clock.run_for(1000); page.mouse.click(5, 5); page.clock.run_for(301_000); assert page.evaluate("backs") == 1
 
     # Options, leaving full screen, coming back
     def hold():
@@ -336,6 +380,9 @@ with sync_playwright() as p:
     page.locator(".segments").get_by_text("LED strip").click(); assert btn("Red").get_attribute("aria-disabled") == "true"; btn("Red").click(force=True); assert calls() == []
     btn("Left down").click(); page.clock.run_for(50); assert full() == [{"a": "homeassistant.turn_on", "d": {}, "t": ["light.ld"]}]; calls()
     page.locator(".switches .fav", has_text="LED strip").click(force=True); assert calls() == []
+    opened(); assert press(btn("Left down")) == past("light.ld") and calls() == []
+    assert press(page.locator(".switches .fav", has_text="Plants")) == past("switch.plants") and calls() == []
+    assert press(page.locator(".light-tiles").get_by_role("button", name="Fan light")) == past("input_boolean.ir") and calls() == []
     btn("All off").click(); assert calls() == []; page.clock.run_for(4100); assert btn("All off").is_visible()
     btn("All off").click(); btn("Tap again").click(); page.clock.run_for(100)
     sent = full()
@@ -389,6 +436,14 @@ with sync_playwright() as p:
     assert sorted(a[0] for a in page.evaluate("asks")) == ["5minute", "5minute", "hour"]
     has(page.locator(".en-when"), "Now, 1:02 pm"); has(en, "Solar 8.2 kW"); has(panel, "55.2 kWh"); has(panel, "68.3"); has(panel, "36%"); has(panel, "Tue")
     shot("solar")
+    opened()
+    for name, entity in [("Solar history", "sensor.pv"), ("House history", "sensor.load"), ("Battery history", "sensor.soc")]:
+        enb(name).click(); assert opened() == past(entity), name
+    en.locator(".energy-label", has_text="Grid").click(); assert opened() == past("sensor.sell")
+    panel.locator(".en-figure").click(); assert opened() == past("sensor.made")
+    panel.locator(".en-bar", has_text="Forecast").click(); assert opened() == past("sensor.f1")
+    panel.locator(".en-day-column").nth(2).click(); assert opened() == past("sensor.f3")
+    panel.locator(".en-bar", has_text="East").click(); assert opened() == past("sensor.east")
     def scrub(hour): page.locator(".scrub").evaluate(f"(e) => {{ e.value = {int(hour * 12)}; e.dispatchEvent(new Event('input')); }}"); page.clock.run_for(50)
     scrub(3.5); has(page.locator(".en-when"), "3:30 am"); has(en, "Solar 0.0 kW"); has(en, "House 0.3 kW"); has(en, "Battery 80%"); assert "forecast" not in page.locator(".en-when").inner_text()
     assert en.locator(".rain").get_attribute("data-on") == "true" and en.locator(".house img").nth(2).evaluate("e => e.style.opacity") == "1"; shot("replay-night")
@@ -400,10 +455,16 @@ with sync_playwright() as p:
     enb("Yesterday").click(); has(page.locator(".en-when"), "Yesterday, 1:"); has(en, "House 4.1 kW"); shot("yesterday")
     enb("Now").click(); has(page.locator(".en-when"), "Now,"); has(en, "House 1.6 kW")
     enb("Battery").click(); has(panel, "96%"); has(panel, "19.3 kWh stored"); has(panel, "10.2 kWh"); has(panel, "99%"); assert page.locator(".en-ahead").count() == 1; shot("battery")
+    opened(); panel.locator(".en-open").click(); assert opened() == past("sensor.soc")
+    panel.locator(".en-row", has_text="Margin").click(); assert opened() == past("sensor.margin")
     ahead = float(page.locator(".en-ahead .en-mark").inner_html().split()[0]); assert 14 < ahead < 18, ahead
     enb("Use").click(); has(panel, "1.6 kW"); has(panel, "23.4 kWh"); has(panel, "73 W"); has(panel, "Vacuum"); has(panel, "Not reporting"); shot("use")
+    panel.locator(".en-figure").click(); assert opened() == past("sensor.load")
+    panel.locator(".en-bar", has_text="Desk").click(); assert opened() == past("sensor.desk")
     today_use = float([x for x in panel.inner_text().split("\n") if "kWh" in x][0].split()[0]); assert abs(today_use - 6.8) < 0.4, today_use
     enb("Prices").click(); has(panel, "7c"); has(panel, "$10.05, 7:30 pm"); has(panel, "−8c"); has(panel, "45c"); has(panel, "From 4:30 am Wed"); shot("prices")
+    panel.locator(".en-open").click(); assert opened() == past("sensor.spot")
+    panel.locator(".en-figure").click(); assert opened() == past("sensor.spot")
     theme.click(); theme.click(); enb("Battery").click(); page.clock.run_for(50); shot("dark"); theme.click()
     page.evaluate("failStats = true"); page.clock.run_for(290_000); page.mouse.click(300, 600); page.clock.run_for(20_000); has(page.locator(".en-note"), "History not updating")
     page.evaluate("failStats = false"); page.clock.run_for(20_000); assert page.locator(".en-note").inner_text() == ""

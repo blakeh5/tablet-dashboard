@@ -85,6 +85,13 @@ const STATUS = {
 };
 const STATUS_NEEDS = { value: 'entity', next_event: 'entity', alarm: 'entity', power: 'entity', count_on: 'entities', playing: 'entities' };
 
+// The one entity behind a side button's figure, for its history. Counts and clocks have none.
+function statusEntity(hass, status) {
+  if (!hass || !['value', 'power', 'alarm'].includes(status?.type)) return null;
+  const kw = status.type === 'power' ? kilowatts(hass, status.entity) : null;
+  return status.type === 'power' && status.battery && !(Math.abs(kw ?? 0) >= 0.05) ? status.battery : status.entity;
+}
+
 function statusText(hass, status) {
   return status ? STATUS[status.type](hass, status) : '';
 }

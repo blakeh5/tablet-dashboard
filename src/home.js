@@ -51,6 +51,7 @@ function roomButton(app, room, aircon) {
   const temp = h('span', { class: 'room-temp' });
   const air = h('span', { class: 'room-air' });
   const el = h('button', { class: 'room', type: 'button', onclick: () => app.open('aircon') }, h('span', { class: 'room-name' }, room.name), h('span', { class: 'room-line' }, temp, air));
+  holdHistory(el, room.temperature);
   return {
     el,
     update() {
@@ -72,7 +73,8 @@ function housePanel(app, settings) {
   const scene = createScene(app, settings);
   const clock = h('h1', { class: 'clock' });
   const date = h('div', {});
-  const weather = h('div', { class: 'weather-now' });
+  // The weather's own window, as its history only lists conditions.
+  const weather = h('button', { class: 'weather-now fig', type: 'button', onclick: () => app.openHistory(settings.weather, 'info') });
   const outlook = h('div', {});
   const left = h('div', { class: 'scene-text left' }, clock, date);
   const right = h('div', { class: 'scene-text right' }, weather, outlook);
@@ -147,8 +149,8 @@ function airconCard(app, settings) {
   // The automatic control ignores changes made just after its own, so pause it first.
   const change = (step) => runFor(app, 'Air con', [...(smartOn() ? asList(s.smart.pause) : []), step]);
 
-  const temp = h('span', { class: 'big' });
-  const goal = h('span', { class: 'goal' });
+  const temp = historyTap(app, s.temperature, { class: 'big', 'aria-label': 'Temperature history' });
+  const goal = historyTap(app, s.entity, { class: 'goal', 'aria-label': 'Air con history' });
   const step = createStepper({
     read: () => ac()?.attributes.temperature,
     limits: () => [ac()?.attributes.min_temp ?? 16, ac()?.attributes.max_temp ?? 30],
@@ -162,6 +164,8 @@ function airconCard(app, settings) {
   const mode = h('span', {});
   const pause = pushButton({ class: 'quick' }, () => runFor(app, 'Smart AC', asList(pausedUntil() ? s.smart.resume : s.smart.pause)));
   const power = pushButton({ class: 'quick' }, () => change({ action: ac().state === 'off' ? 'climate.turn_on' : 'climate.turn_off', target }));
+  holdHistory(pause, s.smart?.enabled);
+  holdHistory(power, s.entity);
   const card = linkCard(app, 'aircon', 'Air con', 'half',
     h('div', { class: 'ac-temp' }, temp, cooler, goal, warmer), h('div', { class: 'ac-floors' }, floors.map((f) => f.el), mode), h('div', { class: 'pair' }, s.smart ? pause : null, power));
 
@@ -401,6 +405,7 @@ function doorCard(app, settings) {
   const alarm = app.config.pages.cameras?.status?.entity;
   const alarmText = h('span', {});
   const alarmButton = h('button', { class: 'alarm', type: 'button', onclick: () => app.open('cameras') }, h('span', {}, 'Alarm'), alarmText);
+  holdHistory(alarmButton, alarm);
   const door = settings.door ? createTile(app, settings.door, 'fav') : null;
 
   function update() {

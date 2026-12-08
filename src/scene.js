@@ -150,13 +150,14 @@ function createScene(app, settings) {
     el.style.cssText = `left:${percent(x, PICTURE.width)};top:${percent(y, PICTURE.height)};width:${percent(w, PICTURE.width)};height:${percent(t, PICTURE.height)}`;
     return { key, el };
   }));
+  const behind = {}; // the sensor behind each energy label; the grid's follows its direction
   const lines = LINES.map((line) => {
     const base = svg('path', { d: line.path, stroke: '#162231', 'stroke-width': 15, 'stroke-linejoin': 'round' });
     const flow = svg('path', { d: line.path, stroke: line.colour, 'stroke-width': 10, class: 'flow' });
     const value = h('span', {});
     const name = h('span', {}, `${line.name} `);
     name.style.color = line.colour;
-    const label = h('div', { class: 'energy-label' }, name, value);
+    const label = h('button', { class: 'energy-label', type: 'button', onclick: () => app.openHistory(behind[line.id]) }, name, value);
     label.style.left = `${line.x}%`;
     label.style.top = `${line.y}%`;
     return { ...line, base, flow, value, label };
@@ -220,6 +221,8 @@ function createScene(app, settings) {
       }
       if (settings.energy) {
         const energy = energyLabels(moment?.flow ?? energyNow(hass, settings.energy));
+        const s = settings.energy;
+        Object.assign(behind, { solar: s.solar, house: s.load, battery: s.battery, grid: energy.grid.kw > 0 ? s.sell : s.buy });
         for (const line of lines) {
           const { kw, text } = energy[line.id];
           const moving = kw != null && Math.abs(kw) >= 0.05;
