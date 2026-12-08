@@ -1,4 +1,6 @@
-"""Checks the built card in Chrome against a pretend Home Assistant. Screenshots go to test/out."""
+"""Checks the built card in Chrome against a pretend Home Assistant. Screenshots go to test/out.
+Set PICTURES to a folder holding day.webp, night.webp and night-wet.webp to see them in the screenshots."""
+import os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -14,16 +16,38 @@ SETUP = """() => {
   window.states = {
     'sun.sun': st('above_horizon'), 'calendar.a': st('off', { start_time: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} 15:30:00` }),
     'sensor.t': st('22.84'), 'alarm_control_panel.a': st('disarmed'), 'sensor.pv': st('4210', { unit_of_measurement: 'W' }), 'sensor.soc': st('54.2'),
-    'light.a': st('on'), 'light.b': st('off'), 'light.dead': st('unavailable'), 'input_boolean.ir': st('off'), 'media_player.a': st('idle'),
+    'light.a': st('on'), 'light.b': st('off'), 'light.dead': st('unavailable'), 'input_boolean.ir': st('off'), 'media_player.a': st('idle', { volume_level: 0.25 }), 'media_player.b': st('paused', { volume_level: 0.2, media_title: 'Old song' }),
+    'weather.now': st('sunny', { temperature: 19.2 }), 'sensor.load': st('0.455', { unit_of_measurement: 'kW' }), 'sensor.buy': st('0', { unit_of_measurement: 'kW' }), 'sensor.sell': st('3.2', { unit_of_measurement: 'kW' }),
+    'sensor.in': st('0.6', { unit_of_measurement: 'kW' }), 'sensor.out': st('0', { unit_of_measurement: 'kW' }),
+    'climate.ac': st('cool', { temperature: 22, min_temp: 16, max_temp: 32, target_temp_step: 1 }), 'input_boolean.smart': st('on'), 'input_datetime.until': st('x', { timestamp: 1 }),
+    'climate.z1': st('fan_only'), 'climate.z2': st('off'), 'cover.z1': st('open', { current_position: 60 }), 'cover.z2': st('open', { current_position: 40 }),
+    'camera.a': st('idle', { entity_picture: '/api/camera_proxy/camera.a?token=1' }),
+    'light.p1': st('on', { rgb_color: [255, 0, 0] }), 'light.p2': st('on', { rgb_color: [0, 255, 0] }), 'light.strip': st('on', { rgb_color: [255, 0, 0] }),
   };
+  states['media_player.b'].last_changed = new Date().toISOString(); // as after reconnecting
+  window.failCalendar = false; window.polls = 0;
+  const iso = (days, hour) => { const t = new Date(); t.setDate(t.getDate() + days); t.setHours(hour, 30, 0, 0); return t; };
+  const day = (days) => { const t = iso(days, 12); return `${t.getFullYear()}-${p(t.getMonth() + 1)}-${p(t.getDate())}`; };
+  const answer = (domain, id) => domain === 'weather' ? { forecast: [0, 1, 2, 3].map((n) => ({ datetime: `${day(n)}T00:00:00`, temperature: n === 2 ? 40 : 24 })) } : { events: [
+    { start: iso(9, 12).toISOString(), end: iso(9, 14).toISOString(), summary: 'Alex, Sam: Concert' }, { start: day(0), end: day(1), summary: 'Reminder: bins' },
+    { start: iso(1, 12).toISOString(), end: iso(1, 14).toISOString(), summary: 'Alex: Alex dentist 2pm in town' }, { start: iso(2, 15).toISOString(), end: iso(2, 17).toISOString(), summary: 'Sam/Jo: A long event name that needs more than two lines, so that it has to be cut short' },
+    { start: day(-1), end: day(0), summary: 'Alex: Finished' }, { start: day(4), end: day(5), summary: 'All: Holiday' }] };
   window.push = (patch = {}, connected = true) => {
     Object.assign(window.states, patch);
-    card.hass = { connected, states: { ...window.states }, callService: async (...a) => { if (window.failNext) { window.failNext = false; throw new Error('x'); } calls.push(a); } };
+    card.hass = { connected, states: { ...window.states }, hassUrl: (u) => new URL(u, 'http://ha.test').href, callWS: async (m) => ({ url: '/media/' + m.media_content_id.split('/').pop() }), callService: async (...a) => { if (a[5]) { window.polls++; if (a[0] === 'calendar' && failCalendar) throw new Error('x'); return { response: { [a[3].entity_id]: answer(a[0]) } }; } if (window.failNext) { window.failNext = false; throw new Error('x'); } calls.push(a); } };
   };
   window.st = st;
   const step = (action) => ({ action });
-  window.config = { type: 'custom:tablet-dashboard', idle_minutes: 5, pages: {
-    home: { status: { type: 'clock' } }, calendar: { status: { type: 'next_event', entity: 'calendar.a' } },
+  window.config = { type: 'custom:tablet-dashboard', idle_minutes: 5, people: { Alex: '#a9ceff', Sam: '#ffb3e3', Jo: '#a5e6c4' }, pages: {
+    home: { status: { type: 'clock' }, weather: 'weather.now', forecast: 'weather.now', calendar: 'calendar.a', camera: 'camera.a',
+      pictures: { day: 'media-source://media_source/local/day.webp', night: 'media-source://media_source/local/night.webp', wet: 'media-source://media_source/local/night-wet.webp' },
+      energy: { solar: 'sensor.pv', load: 'sensor.load', buy: 'sensor.buy', sell: 'sensor.sell', charge: 'sensor.in', discharge: 'sensor.out', battery: 'sensor.soc' },
+      front_lights: { left_up: 'light.p1', left_down: 'light.p2', right_up: 'light.p2', right_down: 'light.p1', strip: 'light.strip', plants: 'light.a' },
+      rooms: { up: [{ name: 'Bed 1', temperature: 'sensor.t', zone: 'climate.z1', damper: 'cover.z1' }, { name: 'Bed 2', zone: 'climate.z2', damper: 'cover.z2' }], down: [{ name: 'Lounge', temperature: 'sensor.t', zone: 'climate.z1', damper: 'cover.z1' }] },
+      aircon: { entity: 'climate.ac', temperature: 'sensor.t', smart: { enabled: 'input_boolean.smart', paused_until: 'input_datetime.until', pause: step('script.pause'), resume: step('script.resume') } },
+      lights: [{ name: 'Lamp one', entity: 'light.a' }, { name: 'Lamp two', entity: 'light.b' }, { name: 'Theatre LED', entity: 'light.dead' }, { name: 'Bar cupboard', entity: 'light.b' }, { name: 'Wine rack', entity: 'light.b' }, { name: 'Plants', entity: 'light.a' }],
+      music: { players: [{ name: 'Lounge', entity: 'media_player.a' }, { name: 'Upstairs', entity: 'media_player.b' }], start: { name: 'Mix playlist', player: 'media_player.a', tap: step('script.mix') } },
+      door: { name: 'Garage door', confirm: true, tap: step('cover.example') } }, calendar: { status: { type: 'next_event', entity: 'calendar.a' } },
     aircon: { status: { type: 'value', entity: 'sensor.t', unit: '°' } }, cameras: { status: { type: 'alarm', entity: 'alarm_control_panel.a' } },
     energy: { status: { type: 'power', entity: 'sensor.pv', battery: 'sensor.soc' } },
     lights: { status: { type: 'count_on', entities: ['light.a', 'light.b', 'light.dead'] }, tiles: [
@@ -39,16 +63,26 @@ with sync_playwright() as p:
     page = browser.new_page(viewport={"width": 1280, "height": 800})
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
-    page.clock.install()
+    page.clock.install(time="2026-03-10T13:00:00")
+    folder = Path(os.environ.get("PICTURES", ROOT / "none"))
+    DOT = '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="9"><rect width="16" height="9" fill="#789"/></svg>'
+    camera_up = [True]
+    def picture(route):
+        file = folder / route.request.url.split("?")[0].split("/")[-1]
+        if "camera_proxy" in route.request.url and not camera_up[0]: return route.abort()
+        if file.is_file(): return route.fulfill(path=str(file), content_type="image/webp")
+        route.fulfill(body=DOT, content_type="image/svg+xml")
+    page.route("http://ha.test/**", picture)
     page.set_content('<body style="margin:0"><div id="ha" style="transform:translateZ(0);height:300px">HA</div>')
     page.add_script_tag(path=str(ROOT / "dist/tablet-dashboard.js"))
     page.evaluate(SETUP)
-    page.clock.run_for(100)
+    page.clock.run_for(100); page.wait_for_timeout(500); page.clock.run_for(100)
 
     nav = lambda name: page.locator("nav button", has_text=name)
     tile = lambda name: page.locator(".tile", has_text=name)
     theme = page.locator(".theme")
     look = lambda: page.locator(".stage").get_attribute("data-theme")
+    title = lambda: page.locator("main > section").get_attribute("aria-label")
     def calls():
         out = page.evaluate("calls.map((c) => c[0] + '.' + c[1])"); page.evaluate("calls = []"); return out
     def has(locator, text): assert text in locator.inner_text(), (text, locator.inner_text())
@@ -60,10 +94,84 @@ with sync_playwright() as p:
     page.screenshot(path=OUT / "home-light.png")
     for name in ["Calendar", "Air con", "Cameras", "Energy", "Lights", "Music", "Home"]:
         nav(name).click()
-        assert page.locator("h1").inner_text() == name and nav(name).get_attribute("aria-current") == "page"
+        assert page.locator("main > section").get_attribute("aria-label") == name and nav(name).get_attribute("aria-current") == "page"
     assert page.evaluate("buzz") == 7
     for n in page.locator(".nav-status").all():
         assert n.evaluate("e => e.offsetWidth <= 88"), n.inner_text()
+
+    # Home: scene and energy
+    home = page.locator(".home"); card = lambda name: home.locator(f'section[aria-label="{name}"]')
+    button = lambda name: home.get_by_role("button", name=name, exact=True)
+    has(card("House"), "Solar 4.2 kW"); has(card("House"), "House 0.5 kW"); has(card("House"), "Battery 54%"); has(card("House"), "Grid 3.2 kW out")
+    has(card("House"), "19° sunny"); has(card("House"), "Thursday 40°")
+    grid = page.locator(".flow").nth(3); assert grid.evaluate("e => e.style.animationDirection") == "normal"
+    push("'sensor.sell': st('0', {unit_of_measurement: 'kW'}), 'sensor.buy': st('900', {unit_of_measurement: 'W'}), 'sensor.in': st('unavailable')")
+    has(card("House"), "Grid 0.9 kW in"); assert grid.evaluate("e => e.style.animationDirection") == "reverse"
+    assert page.locator(".flow").nth(2).get_attribute("data-on") == "false"
+    push("'sensor.in': st('0.6', {unit_of_measurement: 'kW'})")
+    button("Rooms").click(); has(page.locator(".room").nth(0), "60%"); has(page.locator(".room").nth(1), "Off")
+    page.screenshot(path=OUT / "rooms.png"); button("Energy").click()
+
+    # Home: air con. Pauses the automatic control first, and sends quick taps as one change
+    has(card("Air con"), "Smart AC on"); has(card("Air con"), "Cool")
+    button("Cooler").click(); button("Cooler").click(); has(card("Air con"), "20°"); assert calls() == []
+    page.clock.run_for(1000); assert page.evaluate("calls.at(-1)[2].temperature") == 20; assert calls() == ["script.pause", "climate.set_temperature"]
+    page.clock.run_for(8100); has(card("Air con"), "22°")
+    button("Turn off").click(); page.clock.run_for(50); assert calls() == ["script.pause", "climate.turn_off"]
+    push("'climate.ac': st('off', {temperature: 22}), 'input_datetime.until': st('x', {timestamp: Date.now() / 1000 + 3600})")
+    has(card("Air con"), "Paused until 2:0"); button("Warmer").click(force=True); page.clock.run_for(1000); assert calls() == []
+    button("Resume").click(); page.clock.run_for(50); assert calls() == ["script.resume"]
+    button("Turn on").click(); page.clock.run_for(50); assert calls() == ["script.pause", "climate.turn_on"]
+    push("'climate.ac': st('unavailable')"); has(card("Air con"), "Unavailable"); button("Turn off").click(force=True); assert calls() == []
+    push("'climate.ac': st('cool', {temperature: 22}), 'input_datetime.until': st('x', {timestamp: 1})")
+
+    # Home: lights and the two-tap door
+    button("Lamp two").click(); assert calls() == ["homeassistant.toggle"]; has(card("Lights"), "Unavailable")
+    button("Garage door").click(); has(card("Front door"), "Tap again"); assert calls() == []; page.clock.run_for(4100)
+    has(card("Front door"), "Disarmed")
+
+    # Home: music. An old paused song is left alone
+    has(card("Music"), "Mix playlist"); has(card("Music"), "Lounge, volume 25")
+    button("Play").click(); page.clock.run_for(50); assert calls() == ["script.mix"]
+    push("'media_player.b': st('playing', {volume_level: 0.2, media_title: 'A song with a long name that goes on', media_artist: 'A band with a long name too'})")
+    has(card("Music"), "Upstairs, volume 20"); button("Louder").click(); button("Louder").click(); page.clock.run_for(600)
+    assert page.evaluate("calls.at(-1)[2].volume_level") == 0.3 and calls() == ["media_player.volume_set"]
+    button("Next").click(); button("Pause").last.click(); page.clock.run_for(50); assert calls() == ["media_player.media_next_track", "media_player.media_pause"]
+    push("'media_player.b': st('paused', {volume_level: 0.2, media_title: 'A song'})"); has(card("Music"), "paused")
+    button("Play").click(); page.clock.run_for(50); assert calls() == ["media_player.media_play"]
+    page.clock.run_for(31 * 60_000); has(card("Music"), "Mix playlist")
+    push("'media_player.b': st('playing', {volume_level: 0.2, media_title: 'A song with a long name that goes on', media_artist: 'A band with a long name too'})")
+
+    # Home: calendar
+    rows = [r.inner_text().replace("\n", " ") for r in page.locator(".event").all()]
+    assert len(rows) == 5 and rows[0] == "Today All day Reminder: bins" and "Dentist 2pm in town" in rows[1] and "Alex Sam" in rows[4], rows
+    assert "All Holiday" in rows[3], rows
+    page.evaluate("failCalendar = true"); push("'calendar.a': {...states['calendar.a'], last_updated: 'x'}"); page.clock.run_for(100)
+    has(card("Calendar"), "Not updating"); page.evaluate("failCalendar = false"); page.clock.run_for(15100); assert "Not updating" not in card("Calendar").inner_text()
+
+    # Home: camera says when its picture is old
+    assert page.locator(".camera-note").is_hidden(); camera_up[0] = False
+    for _ in range(8): page.clock.run_for(10_000); page.wait_for_timeout(60)
+    page.clock.run_for(60_000); has(card("Front door"), "Picture from"); camera_up[0] = True
+    for _ in range(3): page.clock.run_for(10_000); page.wait_for_timeout(60)
+    assert page.locator(".camera-note").is_hidden()
+
+    # Home: nothing spills out, and nothing is fetched while another page is open
+    over = page.evaluate("[...document.querySelector('tablet-dashboard-screen').shadowRoot.querySelectorAll('.home .card, .home .fav, .home .event, .home .column, .home .who')].filter(e => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map(e => e.className + ': ' + e.innerText)")
+    assert not over, over
+    nav("Music").click(); before = page.evaluate("polls"); page.clock.run_for(290_000); nav("Music").click(); assert page.evaluate("polls") == before
+    nav("Home").click()
+
+    # Scene through the day
+    for name, clock, weather, rise, sets in [("sunset", "08:50", "sunny", "20:00", "09:00"), ("night", "13:00", "clear-night", "19:30", "09:00"), ("storm-night", "13:00", "lightning-rainy", "19:30", "09:00"), ("rain-day", "03:00", "rainy", "20:00", "09:00"), ("part-cloud", "03:00", "partlycloudy", "20:00", "09:00")]:
+        at = lambda t: f"new Date(Date.parse('2026-12-08T{t}:00Z') + (('{t}' <= '{clock}') ? 864e5 : 0)).toISOString()"
+        page.clock.set_system_time(f"2026-12-08T{clock}:00Z")
+        sun = "below_horizon" if "night" in name else "above_horizon"
+        push(f"'sun.sun': st('{sun}', {{next_rising: {at(rise)}, next_setting: {at(sets)}}}), 'weather.now': st('{weather}', {{temperature: 19.2}})")
+        page.clock.run_for(100); page.wait_for_timeout(100); page.screenshot(path=OUT / f"home-{name}.png")
+        shown = float(page.locator(".house img").nth(2 if "storm" in name else 1).evaluate("e => e.style.opacity"))
+        assert (shown == 1) if "night" in name else (shown < 0.5), (name, shown)
+    push("'sun.sun': st('above_horizon'), 'weather.now': st('sunny', {temperature: 19.2})")
 
     # Solar at zero shows the battery; unavailable is said plainly
     push("'sensor.pv': st('0', {unit_of_measurement: 'W'}), 'sensor.t': st('unavailable')")
@@ -97,8 +205,8 @@ with sync_playwright() as p:
     push(); assert page.locator(".notice").is_hidden()
 
     # Idle return, restarted by a touch
-    page.clock.run_for(200_000); tile("Lamp").click(); page.clock.run_for(200_000); assert page.locator("h1").inner_text() == "Lights"
-    page.clock.run_for(101_000); assert page.locator("h1").inner_text() == "Home"
+    page.clock.run_for(200_000); tile("Lamp").click(); page.clock.run_for(200_000); assert title() == "Lights"
+    page.clock.run_for(101_000); assert title() == "Home"
 
     # Options, leaving full screen, coming back
     def hold():
@@ -117,6 +225,11 @@ with sync_playwright() as p:
     page.evaluate("card.preview = false"); assert screens() == 1
     page.evaluate("card.remove()"); assert screens() == 0
     page.evaluate("ha.append(card)"); assert screens() == 1
+    nav("Lights").click(); page.evaluate("card.preview = true"); page.evaluate("card.preview = false"); assert title() == "Home"
+
+    # The 0.1.0 settings, with nothing for Home, still work
+    page.evaluate("card.setConfig({ pages: { home: { status: { type: 'clock' } } } })"); page.clock.run_for(100); has(page.locator(".home"), "Not set up")
+    page.evaluate("card.setConfig(config)"); page.clock.run_for(100)
 
     # Other screen shapes fill the screen
     for w, hgt in [(1472, 920), (1472, 860), (1178, 736), (1600, 800)]:
@@ -127,7 +240,8 @@ with sync_playwright() as p:
         else: raise AssertionError((w, hgt, box))
 
     # Mistakes in the settings are explained
-    for bad in ["{pages:{attic:{}}}", "{pages:{lights:{tiles:[{name:'x'}]}}}", "{pages:{home:{status:{type:'toString'}}}}", "{pages:{lights:{tiles:[{name:'x',tap:{service:'a.b'}}]}}}"]:
+    for bad in ["{pages:{attic:{}}}", "{pages:{lights:{tiles:[{name:'x'}]}}}", "{pages:{home:{status:{type:'toString'}}}}", "{pages:{lights:{tiles:[{name:'x',tap:{service:'a.b'}}]}}}",
+                "{pages:{home:{energy:{solar:'a.b'}}}}", "{pages:{home:{lights:[{name:'x'}]}}}", "{pages:{home:{music:{players:[],start:{name:'x'}}}}}"]:
         assert page.evaluate(f"(() => {{ try {{ document.createElement('tablet-dashboard').setConfig({bad}); return '' }} catch (e) {{ return e.message }} }})()"), bad
     assert not errors, errors
     browser.close()

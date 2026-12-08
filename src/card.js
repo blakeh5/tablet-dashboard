@@ -1,5 +1,24 @@
 // The Home Assistant card. It shows the full-screen dashboard, except while the
 // Home Assistant dashboard is being edited or its menu has been asked for.
+function checkHome(home, fail) {
+  const need = (group, keys) => {
+    if (home[group]) for (const key of keys) if (!home[group][key]) fail(`home: "${group}" needs "${key}"`);
+  };
+  need('energy', ['solar', 'load', 'buy', 'sell', 'charge', 'discharge', 'battery']);
+  need('aircon', ['entity', 'temperature']);
+  if (home.aircon?.smart) for (const key of ['enabled', 'paused_until', 'pause', 'resume']) if (!home.aircon.smart[key]) fail(`home: "smart" needs "${key}"`);
+  if (home.lights && !Array.isArray(home.lights)) fail('home: "lights" must be a list');
+  for (const floor of ['up', 'down']) {
+    const rooms = home.rooms?.[floor];
+    if (rooms && (!Array.isArray(rooms) || rooms.some((r) => !r?.name))) fail(`home: rooms "${floor}" must be a list, each with a "name"`);
+  }
+  if (home.music) {
+    const { players, start } = home.music;
+    if (!Array.isArray(players) || players.some((p) => !p?.name || !p.entity)) fail('home: music needs a list of "players", each with a "name" and "entity"');
+    if (start && (!start.name || !start.tap || !players.some((p) => p.entity === start.player))) fail('home: music "start" needs "name", "tap" and a "player" from the list');
+  }
+}
+
 function checkConfig(config) {
   const fail = (text) => { throw new Error(text); };
   const pages = config.pages || {};
@@ -16,7 +35,8 @@ function checkConfig(config) {
       if (need === 'entities' && !Array.isArray(status.entities)) fail(`${id}: status needs a list of "entities"`);
     }
     if (page?.tiles && !Array.isArray(page.tiles)) fail(`${id}: "tiles" must be a list`);
-    for (const tile of page?.tiles || []) {
+    if (id === 'home' && page) checkHome(page, fail);
+    for (const tile of [page?.tiles, id === 'home' ? page?.lights : null, id === 'home' ? page?.door : null].flatMap(asList)) {
       if (!tile?.name) fail(`${id}: every tile needs a "name"`);
       if (!tile.entity && !tile.tap) fail(`${id}, ${tile.name}: needs an "entity" or a "tap" action`);
       if (Boolean(tile.on) !== Boolean(tile.off)) fail(`${id}, ${tile.name}: give both "on" and "off"`);

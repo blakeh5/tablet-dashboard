@@ -1,0 +1,238 @@
+// The house scene: sky, sun or moon, cloud, rain, picture layers, front lights and energy lines.
+// Positions are for a 1672 x 941 picture with a see-through sky.
+const PICTURE = { width: 1672, height: 941 };
+const HOUR = 36e5;
+const DAY = 24 * HOUR;
+
+// dull: how grey the sky is (0 to 1). rain: how strong the rain is.
+const SKY = {
+  clear: { dull: 0, cloud: 0, rain: 0 },
+  part: { dull: 0.15, cloud: 0.75, rain: 0, sun: true },
+  cloud: { dull: 0.55, cloud: 0.9, rain: 0 },
+  rain: { dull: 0.85, cloud: 0.9, rain: 0.45 },
+  heavy: { dull: 0.85, cloud: 0.9, rain: 0.75 },
+  storm: { dull: 0.85, cloud: 0.9, rain: 0.75, storm: true },
+  dryStorm: { dull: 0.85, cloud: 0.9, rain: 0, storm: true },
+};
+const WEATHER = {
+  sunny: ['clear', 'sunny'], 'clear-night': ['clear', 'clear'], windy: ['clear', 'windy'], 'windy-variant': ['cloud', 'windy'],
+  partlycloudy: ['part', 'part cloudy'], cloudy: ['cloud', 'cloudy'], fog: ['cloud', 'fog'],
+  rainy: ['rain', 'rain'], pouring: ['heavy', 'heavy rain'], hail: ['heavy', 'hail'], snowy: ['rain', 'snow'], 'snowy-rainy': ['rain', 'sleet'],
+  lightning: ['dryStorm', 'storms'], 'lightning-rainy': ['storm', 'storms'], exceptional: ['clear', ''],
+};
+
+function mixColour(a, b, k) {
+  const parts = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
+  const x = parts(a);
+  const y = parts(b);
+  return `#${x.map((v, i) => Math.round(v + (y[i] - v) * k).toString(16).padStart(2, '0')).join('')}`;
+}
+
+// 0 (black) to 1 (white), as used for text contrast.
+function brightness(colour) {
+  const [r, g, b] = [1, 3, 5].map((i) => (parseInt(colour.slice(i, i + 2), 16) / 255) ** 2.2);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+// 0 below a, 1 above b, smooth in between.
+function ease(a, b, v) {
+  const k = Math.max(0, Math.min(1, (v - a) / (b - a)));
+  return k * k * (3 - 2 * k);
+}
+
+// Next sunrise and sunset, rolled forward in case Home Assistant hasn't updated for a while.
+function sunTimes(hass, id, now) {
+  const { next_rising: rising, next_setting: setting } = hass.states[id]?.attributes || {};
+  let rise = Date.parse(rising);
+  let set = Date.parse(setting);
+  if (!Number.isFinite(rise) || !Number.isFinite(set)) {
+    const d = new Date(now);
+    rise = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 6).getTime();
+    set = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 19).getTime();
+  }
+  if (rise <= now) rise += Math.ceil((now - rise + 1) / DAY) * DAY;
+  if (set <= now) set += Math.ceil((now - set + 1) / DAY) * DAY;
+  return { rise, set };
+}
+
+// What the scene looks like at one moment. `rise` and `set` are the next ones after `now`.
+function sceneLook(now, { rise, set }, weather) {
+  const sky = SKY[weather] || SKY.clear;
+  const { dull } = sky;
+  const day = set < rise;
+  const lastRise = day ? rise - DAY : rise;
+  const lastSet = day ? set : set - DAY;
+  const morning = ease(-0.6, 0.5, (now - lastRise) / HOUR);
+  const evening = 1 - ease(-0.5, 0.7, (now - lastSet) / HOUR);
+  const n = 1 - (day ? Math.min(morning, evening) : Math.max(morning, evening));
+  const glow = Math.max(0, 1 - Math.min(Math.abs(now - lastRise), Math.abs(now - lastSet)) / HOUR / 1.5) * (1 - dull);
+  const wet = sky.rain > 0;
+  const top = mixColour(mixColour(mixColour('#58b3f5', '#8496a8', dull), '#5a5f9c', glow * 0.8), sky.storm ? '#161a26' : '#0a1430', n * (1 - glow * 0.35));
+  const low = mixColour(mixColour(mixColour('#d3edff', '#bcc7d0', dull), '#ffb070', glow), wet ? '#22364e' : '#1f3a66', n * (1 - glow * 0.45));
+  const along = day ? (now - lastRise) / (lastSet - lastRise) : (now - lastSet) / (lastRise - lastSet);
+  let filter = 'none';
+  if (dull > 0.2) filter = `saturate(${(1 - dull * 0.45).toFixed(2)}) brightness(${(1 - dull * 0.25).toFixed(2)})`;
+  else if (glow > 0.05) filter = `sepia(${(glow * 0.35).toFixed(2)}) saturate(${(1 + glow * 0.35).toFixed(2)})`;
+  return {
+    n, sky: `linear-gradient(${top},${low} 78%)`, filter,
+    day: n > 0.98 ? 0 : 1, night: wet ? 0 : n, wet: wet ? n : 0, rain: sky.rain,
+    cloud: sky.cloud, cloudFill: mixColour(wet ? '#8c9aa8' : '#f2f5f8', '#26374d', n), stars: dull ? 0 : n,
+    sunX: `${(6 + along * 88).toFixed(1)}%`, sunY: `${(52 - Math.sin(along * Math.PI) * 43).toFixed(1)}%`,
+    sunFill: day ? mixColour('#ffd75e', '#ff9a4d', glow) : '#e9eef7', sun: !dull || sky.sun ? 1 : 0,
+    ink: brightness(top) < 0.2 ? '#ffffff' : '#162231',
+  };
+}
+
+const LINES = [
+  { id: 'solar', name: 'Solar', colour: '#ffc65c', path: 'M1140 225V533', x: 60.4, y: 13 },
+  { id: 'house', name: 'House', colour: '#7cc0ff', path: 'M1140 533H800V640', x: 52.6, y: 69.1 },
+  { id: 'battery', name: 'Battery', colour: '#62d6a5', path: 'M1140 533H1418V576', x: 72.5, y: 69.1 },
+  { id: 'grid', name: 'Grid', colour: '#d3b3ff', path: 'M1140 515H1500V868H1672', x: 86.1, y: 92.2 },
+];
+
+// Power along each line in kW. Below zero runs the line backwards; null means no reading.
+function energyNow(hass, s) {
+  const net = (plus, minus) => {
+    const a = kilowatts(hass, plus);
+    const b = kilowatts(hass, minus);
+    return a == null || b == null ? null : a - b;
+  };
+  const show = (kw) => (kw == null ? 'No reading' : `${Math.abs(kw).toFixed(1)} kW`);
+  const solar = kilowatts(hass, s.solar);
+  const house = kilowatts(hass, s.load);
+  const battery = net(s.charge, s.discharge);
+  const grid = net(s.sell, s.buy);
+  const level = numberOf(hass, s.battery);
+  return {
+    solar: { kw: solar, text: show(solar) },
+    house: { kw: house, text: show(house) },
+    battery: { kw: battery, text: level == null ? 'No reading' : `${Math.round(level)}%` },
+    grid: { kw: grid, text: show(grid) + (grid == null || Math.abs(grid) < 0.05 ? '' : grid > 0 ? ' out' : ' in') },
+  };
+}
+
+// Where each front light falls on the picture: [left, top, width, height].
+const BEAMS = {
+  left_up: { boxes: [[311, 290, 72, 264]], from: '22% 100%' },
+  left_down: { boxes: [[311, 582, 72, 225]], from: '22% 0%' },
+  right_up: { boxes: [[602, 282, 72, 264]], from: '28% 100%' },
+  right_down: { boxes: [[602, 574, 72, 225]], from: '28% 0%' },
+  strip: { boxes: [[384, 524, 218, 250], [674, 532, 76, 235], [752, 531, 742, 62]] },
+  plants: { boxes: [[1514, 786, 52, 52], [1536, 806, 64, 64], [1562, 832, 80, 80], [1590, 864, 100, 100]] },
+};
+
+function lightColour(hass, id) {
+  const state = id && hass.states[id];
+  if (!state || state.state !== 'on') return '';
+  const rgb = state.attributes.rgb_color;
+  if (!Array.isArray(rgb)) return '#ffd9a0';
+  return `#${rgb.map((v) => Math.round(v).toString(16).padStart(2, '0')).join('')}`;
+}
+
+function beamBackground(key, colour) {
+  if (key === 'plants') return 'radial-gradient(closest-side,#fff3b8,#e6ff8a88 45%,transparent)';
+  if (key === 'strip') return `linear-gradient(#fff,${colour} 4%,${colour}66 30%,transparent)`;
+  return `radial-gradient(130% 100% at ${BEAMS[key].from},#fff,${colour} 10%,${colour}99 45%,transparent)`;
+}
+
+const STARS = [[40, 120, 1.5], [210, 14, 1.5], [300, 52, 1.2], [392, 26, 1.8], [470, 60, 1.2], [612, 96, 1.6], [690, 130, 1.3], [650, 34, 1.4], [76, 168, 1.2]];
+const CLOUDS = ['M-40 92a38 38 0 0 1 62-32 50 50 0 0 1 92 8 30 30 0 0 1 44 24z', 'M250 58a34 34 0 0 1 58-26 52 52 0 0 1 96-4 34 34 0 0 1 54 30z', 'M560 112a34 34 0 0 1 56-28 48 48 0 0 1 88 0 36 36 0 0 1 60 28z'];
+
+function createScene(app, settings) {
+  const sky = h('div', { class: 'fill' });
+  const sun = h('div', { class: 'sun' });
+  const stars = svg('g', { fill: '#fff' }, STARS.map(([cx, cy, r]) => svg('circle', { cx, cy, r })));
+  const clouds = svg('g', {}, CLOUDS.map((d) => svg('path', { d })));
+  const layers = Object.fromEntries(['day', 'night', 'wet'].map((k) => [k, h('img', { alt: '', class: 'fill', draggable: 'false', hidden: '' })]));
+  const percent = (v, of) => `${(v / of * 100).toFixed(2)}%`;
+  const beams = Object.entries(BEAMS).flatMap(([key, beam]) => beam.boxes.map(([x, y, w, t]) => {
+    const el = h('div', { class: 'beam', hidden: '' });
+    el.style.cssText = `left:${percent(x, PICTURE.width)};top:${percent(y, PICTURE.height)};width:${percent(w, PICTURE.width)};height:${percent(t, PICTURE.height)}`;
+    return { key, el };
+  }));
+  const lines = LINES.map((line) => {
+    const base = svg('path', { d: line.path, stroke: '#162231', 'stroke-width': 15, 'stroke-linejoin': 'round' });
+    const flow = svg('path', { d: line.path, stroke: line.colour, 'stroke-width': 10, class: 'flow' });
+    const value = h('span', {});
+    const name = h('span', {}, `${line.name} `);
+    name.style.color = line.colour;
+    const label = h('div', { class: 'energy-label' }, name, value);
+    label.style.left = `${line.x}%`;
+    label.style.top = `${line.y}%`;
+    return { ...line, base, flow, value, label };
+  });
+  const rain = h('div', { class: 'rain' });
+  const missing = h('div', { class: 'scene-note', hidden: '' }, 'House pictures not found');
+  const house = h('div', { class: 'house' }, Object.values(layers), beams.map((b) => b.el));
+  if (settings.energy) {
+    house.append(svg('svg', { class: 'lines', viewBox: `0 0 ${PICTURE.width} ${PICTURE.height}`, fill: 'none', 'aria-hidden': 'true' },
+      lines.map((l) => [l.base, l.flow]).flat(), svg('circle', { cx: 1140, cy: 533, r: 17, fill: '#162231' })), ...lines.map((l) => l.label));
+  }
+  const el = h('div', { class: 'fill' }, sky, sun,
+    svg('svg', { class: 'clouds', viewBox: '0 0 744 200', preserveAspectRatio: 'xMidYMin slice', 'aria-hidden': 'true' }, stars, clouds), house, rain, missing);
+
+  // Pictures in Home Assistant's media library need a signed address, so ask for one each time.
+  const pictures = poller(app, async () => {
+    const todo = Object.entries(layers).filter(([key, img]) => settings.pictures?.[key] && img.hidden);
+    const results = await Promise.all(todo.map(async ([key, img]) => {
+      try {
+        let url = settings.pictures[key];
+        if (url.startsWith('media-source://')) url = (await app.hass.callWS({ type: 'media_source/resolve_media', media_content_id: url })).url;
+        img.src = app.hass.hassUrl(url);
+        await img.decode();
+        img.hidden = false;
+        return true;
+      } catch { return false; }
+    }));
+    missing.hidden = !results.includes(false);
+    return !results.includes(false);
+  }, DAY);
+
+  return {
+    el, sky,
+    show() { pictures.start(); },
+    hide() { pictures.stop(); },
+    update() {
+      const { hass, config } = app;
+      const now = Date.now();
+      const condition = hass.states[settings.weather]?.state;
+      const look = sceneLook(now, sunTimes(hass, config.sun || 'sun.sun', now), WEATHER[condition]?.[0]);
+      setStyle(sky, 'background', look.sky);
+      setStyle(sun, 'left', look.sunX);
+      setStyle(sun, 'top', look.sunY);
+      setStyle(sun, 'background', look.sunFill);
+      setStyle(sun, 'opacity', look.sun);
+      setStyle(stars, 'opacity', look.stars.toFixed(2));
+      setStyle(clouds, 'opacity', look.cloud);
+      setAttr(clouds, 'fill', look.cloudFill);
+      setStyle(layers.day, 'filter', look.filter);
+      for (const key of ['day', 'night', 'wet']) setStyle(layers[key], 'opacity', look[key].toFixed(3));
+      setAttr(rain, 'data-on', look.rain > 0);
+      setStyle(rain, 'opacity', look.rain);
+      for (const { key, el: beam } of beams) {
+        const colour = lightColour(hass, settings.front_lights?.[key]);
+        beam.hidden = !colour;
+        if (colour) {
+          setStyle(beam, 'background', beamBackground(key, colour));
+          setStyle(beam, 'opacity', ((key === 'strip' ? 0.7 : 0.9) * (0.35 + 0.65 * look.n)).toFixed(2));
+        }
+      }
+      if (settings.energy) {
+        const energy = energyNow(hass, settings.energy);
+        for (const line of lines) {
+          const { kw, text } = energy[line.id];
+          const moving = kw != null && Math.abs(kw) >= 0.05;
+          setText(line.value, text);
+          setStyle(line.base, 'opacity', moving ? 0.8 : 0.25);
+          setAttr(line.flow, 'data-on', moving);
+          // Whole tenths, so small changes in power don't restart the movement.
+          if (moving) {
+            setStyle(line.flow, 'animationDuration', `${(1.5 - Math.min(1, Math.abs(kw) / 9)).toFixed(1)}s`);
+            setStyle(line.flow, 'animationDirection', kw < 0 ? 'reverse' : 'normal');
+          }
+        }
+      }
+      return { ink: look.ink, night: look.n > 0.5, condition };
+    },
+  };
+}

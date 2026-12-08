@@ -1,6 +1,6 @@
 # Tablet Dashboard
 
-A full-screen Home Assistant dashboard for a wall tablet, built as one custom card. Work in progress: 0.1.0 has the side buttons, light/dark/auto and settings. The pages are placeholders.
+A full-screen Home Assistant dashboard for a wall tablet, built as one custom card. Work in progress: Home is built, the other pages are placeholders.
 
 This repository holds generic code only. Entities, names and actions go in the card's settings in Home Assistant.
 
@@ -17,9 +17,10 @@ type: custom:tablet-dashboard
 theme: auto          # auto, light or dark. Auto is dark after sunset
 idle_minutes: 5      # return to Home after this long without a touch; 0 = never
 sun: sun.sun
+people: { Alex: "#a9ceff", Sam: "#ffb3e3" }   # names used before a colon in calendar events
 pages:
   home:
-    status: { type: clock }
+    status: { type: clock }         # see "Home" below
   calendar:
     status: { type: next_event, entity: calendar.example }
   aircon:
@@ -55,6 +56,40 @@ pages:
     status: { type: playing, entities: [media_player.example] }
 ```
 Use `tap` for one set of actions, or `on` and `off` together. If a step fails, the later steps don't run.
+
+### Home
+Every part is optional. A part without settings says "Not set up".
+```yaml
+  home:
+    weather: weather.example_hourly       # the sky, rain and current temperature
+    forecast: weather.example             # daily forecast
+    hot_day: 35                           # name the first day this hot, instead of the next day
+    pictures:                             # 1672 x 941 with a see-through sky; or a /local/ address
+      day: media-source://media_source/local/house-day.webp
+      night: media-source://media_source/local/house-night.webp
+      wet: media-source://media_source/local/house-night-wet.webp
+    energy: { solar: sensor.a, load: sensor.b, buy: sensor.c, sell: sensor.d, charge: sensor.e, discharge: sensor.f, battery: sensor.g }
+    front_lights: { left_up: light.a, left_down: light.b, right_up: light.c, right_down: light.d, strip: light.e, plants: switch.f }
+    rooms:                                # also used for the Up and Down averages
+      up: [{ name: Bedroom, temperature: sensor.h, zone: climate.i, damper: cover.j }]
+      down: [{ name: Living, temperature: sensor.k }]
+    aircon:
+      entity: climate.example
+      temperature: sensor.example
+      smart:                              # an automatic control that can be paused
+        enabled: input_boolean.example
+        paused_until: input_datetime.example
+        pause: { action: script.pause }   # also run before any change made here
+        resume: { action: script.resume }
+    lights: [{ name: Lamp, entity: light.example }]        # tiles, as above; six fit
+    music:
+      players: [{ name: Living room, entity: media_player.example }]
+      start: { name: Mix playlist, player: media_player.example, tap: { action: script.play_mix } }
+    calendar: calendar.example
+    camera: camera.example
+    camera_seconds: 10
+    door: { name: Garage door, confirm: true, tap: { action: button.press, target: { entity_id: button.example } } }
+```
 
 ## Development
 `npm run build` joins `src/` into `dist/tablet-dashboard.js`. `npm test` checks it in Chrome against a pretend Home Assistant (needs Python and Playwright). Change the version in `package.json`, build, and push to main: the release is published automatically.

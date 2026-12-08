@@ -1,7 +1,7 @@
 // Every page, in side button order. A page is built the first time it is opened.
-// build(app, settings) returns { el, update(), show?(), hide?() }.
+// build(app, page, settings) returns { el, update(), show?(), hide?(), idle?() }.
 const PAGES = [
-  { id: 'home', name: 'Home', icon: 'M3 11 12 4l9 7M5 10v10h14V10M10 20v-6h4v6' },
+  { id: 'home', name: 'Home', icon: 'M3 11 12 4l9 7M5 10v10h14V10M10 20v-6h4v6', build: homePage },
   { id: 'calendar', name: 'Calendar', icon: 'M4 6h16v14H4zM4 10h16M8 3v5M16 3v5' },
   { id: 'aircon', name: 'Air con', icon: 'M3 8h11a3 3 0 1 0-3-3M3 12h16a3 3 0 1 1-3 3M3 16h8a2.5 2.5 0 1 1-2.5 2.5' },
   { id: 'cameras', name: 'Cameras', icon: 'M3 7h12v10H3zM15 11l6-4v10l-6-4' },

@@ -26,3 +26,16 @@ function haptic(root) {
     else navigator.vibrate?.(15);
   } catch { /* no vibration on this device */ }
 }
+
+// Runs steps for a named control and says so if they fail. True when they were sent.
+async function runFor(app, name, steps) {
+  try {
+    if (!app.connected) throw new Error('No connection');
+    await runSteps(app.hass, steps);
+    return true;
+  } catch (err) {
+    console.error('Tablet Dashboard:', name, err);
+    app.toast(`${name} didn't respond`);
+    return false;
+  }
+}

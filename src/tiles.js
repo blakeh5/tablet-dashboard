@@ -1,7 +1,7 @@
 // A button for one device. Shows its real state, and says so when it can't be used.
-function createTile(app, tile) {
+function createTile(app, tile, look = '') {
   const state = h('span', { class: 'tile-state' });
-  const el = h('button', { class: 'tile', type: 'button', onclick: tap }, h('span', { class: 'tile-name' }, tile.name), state);
+  const el = h('button', { class: look || 'tile', type: 'button', onclick: tap }, h('span', { class: 'tile-name' }, tile.name), state);
   let busy = false;
   let asking = 0;
 
@@ -15,12 +15,7 @@ function createTile(app, tile) {
     asking = 0;
     busy = true;
     update();
-    try {
-      await runSteps(app.hass, stepsFor(tile, tile.entity && app.hass.states[tile.entity].state));
-    } catch (err) {
-      console.error('Tablet Dashboard:', tile.name, err);
-      app.toast(`${tile.name} didn't respond`);
-    }
+    await runFor(app, tile.name, stepsFor(tile, tile.entity && app.hass.states[tile.entity].state));
     busy = false;
     update();
   }
@@ -31,7 +26,8 @@ function createTile(app, tile) {
     const on = now === 'on';
     setAttr(el, 'aria-disabled', Boolean(bad) || !app.connected);
     setAttr(el, 'aria-pressed', on);
-    setText(state, bad || (asking ? 'Tap again to confirm' : busy ? 'Sending' : on ? 'On' : now === 'off' ? 'Off' : now === 'unknown' ? 'State unknown' : ''));
+    setAttr(el, 'data-asking', Boolean(asking));
+    setText(state, bad || (asking ? 'Tap again to confirm' : busy ? 'Sending' : look ? '' : on ? 'On' : now === 'off' ? 'Off' : now === 'unknown' ? 'State unknown' : ''));
   }
 
   return { el, update, stop() { clearTimeout(asking); asking = 0; } };
