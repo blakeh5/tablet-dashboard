@@ -1,0 +1,88 @@
+// The Home Assistant card. It shows the full-screen dashboard, except while the
+// Home Assistant dashboard is being edited or its menu has been asked for.
+function checkConfig(config) {
+  const fail = (text) => { throw new Error(text); };
+  const pages = config.pages || {};
+  if (typeof pages !== 'object' || Array.isArray(pages)) fail('"pages" must be a list of page names with settings under each');
+  if (config.theme && !THEMES[config.theme]) fail('"theme" must be auto, light or dark');
+  if (config.idle_minutes != null && !(config.idle_minutes >= 0)) fail('"idle_minutes" must be a number');
+  for (const [id, page] of Object.entries(pages)) {
+    if (!PAGES.some((p) => p.id === id)) fail(`Unknown page "${id}". Use: ${PAGES.map((p) => p.id).join(', ')}`);
+    const status = page?.status;
+    if (status) {
+      if (!Object.hasOwn(STATUS, status.type)) fail(`${id}: unknown status type "${status.type}". Use: ${Object.keys(STATUS).join(', ')}`);
+      const need = STATUS_NEEDS[status.type];
+      if (need === 'entity' && typeof status.entity !== 'string') fail(`${id}: status needs "entity"`);
+      if (need === 'entities' && !Array.isArray(status.entities)) fail(`${id}: status needs a list of "entities"`);
+    }
+    if (page?.tiles && !Array.isArray(page.tiles)) fail(`${id}: "tiles" must be a list`);
+    for (const tile of page?.tiles || []) {
+      if (!tile?.name) fail(`${id}: every tile needs a "name"`);
+      if (!tile.entity && !tile.tap) fail(`${id}, ${tile.name}: needs an "entity" or a "tap" action`);
+      if (Boolean(tile.on) !== Boolean(tile.off)) fail(`${id}, ${tile.name}: give both "on" and "off"`);
+      if (tile.on && !tile.entity) fail(`${id}, ${tile.name}: "on" and "off" need an "entity" to show which applies`);
+      for (const step of [tile.tap, tile.on, tile.off].flatMap(asList)) {
+        if (!/^\w+\.\w+$/.test(step?.action || '')) fail(`${id}, ${tile.name}: each step needs an "action" such as light.turn_on`);
+      }
+    }
+  }
+  return { ...config, pages };
+}
+
+class TabletDashboardCard extends HTMLElement {
+  setConfig(config) {
+    const checked = checkConfig(config);
+    this.app?.stop();
+    this.app = new DashboardApp(checked, { onExit: () => this.exit() });
+    if (this._hass) this.app.setHass(this._hass);
+    this.refresh();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this.app?.setHass(hass);
+    this.refresh();
+  }
+
+  get hass() { return this._hass; }
+
+  // Home Assistant sets one or the other while editing.
+  set preview(value) { this._preview = value; this.refresh(); }
+  get preview() { return this._preview; }
+  set editMode(value) { this._editMode = value; this.refresh(); }
+  get editMode() { return this._editMode; }
+
+  connectedCallback() { this.refresh(); }
+  disconnectedCallback() { this.exited = false; clearTimeout(this.returnTimer); this.app?.stop(); }
+
+  // Comes back by itself, so a wall tablet isn't left on the Home Assistant menu.
+  exit() {
+    this.exited = true;
+    clearTimeout(this.returnTimer);
+    this.returnTimer = setTimeout(() => { this.exited = false; this.refresh(); }, 5 * 60000);
+    this.refresh();
+  }
+
+  refresh() {
+    if (!this.app) return;
+    const full = this.isConnected && this._hass && !this._preview && !this._editMode && !this.exited;
+    if (full) this.app.start(); else this.app.stop();
+    this.drawPlaceholder(full);
+  }
+
+  drawPlaceholder(full) {
+    if (full) { if (this.firstChild) this.replaceChildren(); return; }
+    if (this.firstChild) return;
+    const open = h('button', { type: 'button', style: 'font:inherit;padding:12px 18px;border:0;border-radius:10px;cursor:pointer;background:var(--primary-color);color:var(--text-primary-color)', onclick: () => { this.exited = false; this.refresh(); } }, 'Open full screen');
+    this.append(h('ha-card', { style: 'display:block;padding:20px' }, h('p', { style: 'margin:0 0 14px' }, `Tablet Dashboard ${VERSION}`), open));
+  }
+
+  getCardSize() { return 4; }
+  static getStubConfig() { return { pages: { home: { status: { type: 'clock' } } } }; }
+}
+
+if (!customElements.get('tablet-dashboard')) {
+  customElements.define('tablet-dashboard', TabletDashboardCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({ type: 'tablet-dashboard', name: 'Tablet Dashboard', description: 'Full-screen dashboard for a wall tablet' });
+}

@@ -1,0 +1,21 @@
+# Publishes a release whenever main has a version in package.json that isn't released yet.
+name: Release
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check the built file is up to date
+        run: node build.mjs && git diff --exit-code dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$(node -p "require('./package.json').version")"
+          if gh release view "$tag" >/dev/null 2>&1; then echo "$tag is already released"; exit 0; fi
+          gh release create "$tag" dist/tablet-dashboard.js --target "$GITHUB_SHA" --title "$tag" --generate-notes
