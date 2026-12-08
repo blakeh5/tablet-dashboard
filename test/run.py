@@ -239,9 +239,49 @@ with sync_playwright() as p:
             if abs(box["width"] - w) < 1 and abs(box["height"] - hgt) < 1: break
         else: raise AssertionError((w, hgt, box))
 
+    # The Lights page: front of house, rooms and All off
+    page.evaluate("""() => {
+      const lamp = (state, rgb) => st(state, { rgb_color: rgb, supported_color_modes: ['color_temp', 'hs'] });
+      Object.assign(states, { 'light.lu': lamp('on', [31, 220, 116]), 'light.ld': lamp('off'), 'light.ru': lamp('off'), 'light.rd': lamp('on', [31, 220, 116]),
+        'light.led': st('unavailable'), 'switch.plants': st('on'), 'light.a': st('on'), 'light.b': st('off'), 'input_boolean.ir': st('on'), 'input_boolean.tog': st('on') });
+      const step = (action) => ({ action });
+      card.setConfig({ pages: { home: config.pages.home, lights: { status: { type: 'count_on', entities: ['light.lu', 'light.rd', 'light.a', 'light.b'] },
+        front: { left_up: 'light.lu', left_down: 'light.ld', right_up: 'light.ru', right_down: 'light.rd', strip: 'light.led', plants: 'switch.plants' },
+        groups: [{ name: 'Living', tiles: [{ name: 'Wine rack', entity: 'light.a' }, { name: 'Bar', entity: 'light.b' }] }, { name: 'Stairs', tiles: [{ name: 'Inside', entity: 'light.dead' }] },
+          { name: 'Theatre', tiles: [{ name: 'LED', entity: 'light.dead' }] }, { name: 'Office', tiles: [{ name: 'Desk light', entity: 'light.b' }] },
+          { name: 'Bed 1', tiles: [{ name: 'Fan light', entity: 'input_boolean.ir', assumed: true }] },
+          { name: 'Bed 2', tiles: [{ name: 'Ceiling', entity: 'input_boolean.tog', assumed: true, all_off: false, tap: [step('remote.send_command'), step('input_boolean.toggle')] }, { name: 'LED', entity: 'light.b' }] },
+          { name: 'Bed 3', tiles: [{ name: 'Ceiling', entity: 'light.b' }, { name: 'LED', entity: 'light.b' }, { name: 'Fairy lights', entity: 'light.b' }] },
+          { name: 'Garage', tiles: [{ name: 'Garage', entity: 'light.dead' }, { name: 'Stacker door', entity: 'light.dead' }] }] } } });
+      push();
+    }""")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    nav("Lights").click(); page.clock.run_for(200); page.wait_for_timeout(200); calls()
+    full = lambda: page.evaluate("calls.map((c) => ({ a: c[0] + '.' + c[1], d: c[2], t: c[3]?.entity_id }))")
+    btn = lambda name: page.locator(".lights").get_by_role("button", name=name, exact=True)
+    has(page.locator(".rooms-head"), "3 on"); has(page.locator(".switches"), "2 of 4 on"); has(page.locator(".switches"), "Unavailable")
+    has(page.locator(".rooms-list"), "Sent: on")
+    btn("Christmas").click(); page.clock.run_for(50)
+    assert [(c["t"], c["d"]["rgb_color"]) for c in full()] == [(["light.lu", "light.rd"], [255, 59, 59]), (["light.ld", "light.ru"], [31, 220, 116])], full()
+    calls(); btn("Warm").click(); page.clock.run_for(50); assert full()[0]["d"] == {"color_temp_kelvin": 2700} and len(full()[0]["t"]) == 4; calls()
+    page.locator(".segments").get_by_text("LED strip").click(); assert btn("Red").get_attribute("aria-disabled") == "true"; btn("Red").click(force=True); assert calls() == []
+    btn("Left down").click(); page.clock.run_for(50); assert full() == [{"a": "homeassistant.turn_on", "d": {}, "t": ["light.ld"]}]; calls()
+    page.locator(".switches .fav", has_text="LED strip").click(force=True); assert calls() == []
+    btn("All off").click(); assert calls() == []; page.clock.run_for(4100); assert btn("All off").is_visible()
+    btn("All off").click(); btn("Tap again").click(); page.clock.run_for(100)
+    sent = full()
+    assert [c["t"] for c in sent] == [["light.lu", "light.rd", "switch.plants"], "light.a", "input_boolean.ir"], sent
+    calls(); page.locator(".light-tiles").get_by_role("button", name="Ceiling").first.click(); page.clock.run_for(50); assert calls() == ["remote.send_command", "input_boolean.toggle"]
+    has(page.locator(".light-tiles").get_by_role("button", name="Ceiling").first, "Sent: on")
+    spill = "[...document.querySelector('tablet-dashboard-screen').shadowRoot.querySelectorAll('.lights .card, .lights .column, .lights .fav, .lights .look')].filter(e => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map(e => e.className + ': ' + e.innerText)"
+    assert not page.evaluate(spill), page.evaluate(spill)
+    page.screenshot(path=OUT / "lights-page.png")
+    push("'sun.sun': st('below_horizon')"); page.clock.run_for(100); page.wait_for_timeout(100); page.screenshot(path=OUT / "lights-page-night.png")
+
     # Mistakes in the settings are explained
     for bad in ["{pages:{attic:{}}}", "{pages:{lights:{tiles:[{name:'x'}]}}}", "{pages:{home:{status:{type:'toString'}}}}", "{pages:{lights:{tiles:[{name:'x',tap:{service:'a.b'}}]}}}",
-                "{pages:{home:{energy:{solar:'a.b'}}}}", "{pages:{home:{lights:[{name:'x'}]}}}", "{pages:{home:{music:{players:[],start:{name:'x'}}}}}"]:
+                "{pages:{home:{energy:{solar:'a.b'}}}}", "{pages:{home:{lights:[{name:'x'}]}}}", "{pages:{home:{music:{players:[],start:{name:'x'}}}}}",
+                "{pages:{lights:{groups:[{name:'x'}]}}}", "{pages:{lights:{groups:[{name:'x',tiles:[{name:'y'}]}]}}}"]:
         assert page.evaluate(f"(() => {{ try {{ document.createElement('tablet-dashboard').setConfig({bad}); return '' }} catch (e) {{ return e.message }} }})()"), bad
     assert not errors, errors
     browser.close()

@@ -36,7 +36,11 @@ function checkConfig(config) {
     }
     if (page?.tiles && !Array.isArray(page.tiles)) fail(`${id}: "tiles" must be a list`);
     if (id === 'home' && page) checkHome(page, fail);
-    for (const tile of [page?.tiles, id === 'home' ? page?.lights : null, id === 'home' ? page?.door : null].flatMap(asList)) {
+    const grouped = id === 'lights' ? page?.groups : null;
+    if (grouped && (!Array.isArray(grouped) || grouped.some((g) => !g?.name || !Array.isArray(g.tiles)))) fail('lights: "groups" must be a list, each with a "name" and "tiles"');
+    const roomTiles = (grouped || []).flatMap((g) => g.tiles);
+    if (roomTiles.some((t) => t?.assumed && !t.entity)) fail('lights: an "assumed" tile needs an "entity"');
+    for (const tile of [page?.tiles, roomTiles, id === 'home' ? page?.lights : null, id === 'home' ? page?.door : null].flatMap(asList)) {
       if (!tile?.name) fail(`${id}: every tile needs a "name"`);
       if (!tile.entity && !tile.tap) fail(`${id}, ${tile.name}: needs an "entity" or a "tap" action`);
       if (Boolean(tile.on) !== Boolean(tile.off)) fail(`${id}, ${tile.name}: give both "on" and "off"`);

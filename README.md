@@ -1,6 +1,6 @@
 # Tablet Dashboard
 
-A full-screen Home Assistant dashboard for a wall tablet, built as one custom card. Work in progress: Home is built, the other pages are placeholders.
+A full-screen Home Assistant dashboard for a wall tablet, built as one custom card. Work in progress: Home and Lights are built, the other pages are placeholders.
 
 This repository holds generic code only. Entities, names and actions go in the card's settings in Home Assistant.
 
@@ -90,6 +90,26 @@ Every part is optional. A part without settings says "Not set up".
     camera_seconds: 10
     door: { name: Garage door, confirm: true, tap: { action: button.press, target: { entity_id: button.example } } }
 ```
+
+### Lights
+With `front` or `groups`, the Lights page replaces the plain tiles. The house picture and weather come from the Home settings.
+```yaml
+  lights:
+    status: { type: count_on, entities: [light.example_one] }
+    front:                                # all optional
+      left_up: light.a                    # pillar colours cross: left up with right down
+      left_down: light.b
+      right_up: light.c
+      right_down: light.d
+      strip: light.e
+      plants: switch.f
+    groups:
+      - name: Bedroom
+        tiles:                            # tiles, as above
+          - { name: Ceiling, entity: input_boolean.g, assumed: true }   # can't report back
+          - { name: Fan light, entity: input_boolean.h, all_off: false } # left alone by All off
+```
+All off takes two taps. It turns off the front lights and every room tile that is on, except tiles with `all_off: false` or `confirm`.
 
 ## Development
 `npm run build` joins `src/` into `dist/tablet-dashboard.js`. `npm test` checks it in Chrome against a pretend Home Assistant (needs Python and Playwright). Change the version in `package.json`, build, and push to main: the release is published automatically.

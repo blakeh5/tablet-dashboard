@@ -189,7 +189,7 @@ function createScene(app, settings) {
   }, DAY);
 
   return {
-    el, sky,
+    el, sky, house,
     show() { pictures.start(); },
     hide() { pictures.stop(); },
     update() {

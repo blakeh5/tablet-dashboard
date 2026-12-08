@@ -27,7 +27,10 @@ function createTile(app, tile, look = '') {
     setAttr(el, 'aria-disabled', Boolean(bad) || !app.connected);
     setAttr(el, 'aria-pressed', on);
     setAttr(el, 'data-asking', Boolean(asking));
-    setText(state, bad || (asking ? 'Tap again to confirm' : busy ? 'Sending' : look ? '' : on ? 'On' : now === 'off' ? 'Off' : now === 'unknown' ? 'State unknown' : ''));
+    const words = on ? 'On' : now === 'off' ? 'Off' : now === 'unknown' ? 'State unknown' : '';
+    // Infrared and radio lights can't report back, so say it is only what was last sent.
+    const sent = on || now === 'off' ? `Sent: ${now}` : words;
+    setText(state, bad || (asking ? 'Tap again to confirm' : busy ? 'Sending' : tile.assumed ? sent : look ? '' : words));
   }
 
   return { el, update, stop() { clearTimeout(asking); asking = 0; } };
