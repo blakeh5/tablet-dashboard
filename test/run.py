@@ -130,17 +130,23 @@ with sync_playwright() as p:
     button("Garage door").click(); has(card("Front door"), "Tap again"); assert calls() == []; page.clock.run_for(4100)
     has(card("Front door"), "Disarmed")
 
-    # Home: music. An old paused song is left alone
-    has(card("Music"), "Mix playlist"); has(card("Music"), "Lounge, volume 25")
-    button("Play").click(); page.clock.run_for(50); assert calls() == ["script.mix"]
-    push("'media_player.b': st('playing', {volume_level: 0.2, media_title: 'A song with a long name that goes on', media_artist: 'A band with a long name too'})")
+    # Home: music. The card is only there while something is playing
+    assert card("Music").is_hidden()  # an old paused song doesn't count
+    tall = card("House").bounding_box()["height"]
+    song = "'media_player.b': st('playing', {volume_level: 0.2, media_title: 'A song with a long name that goes on', media_artist: 'A band with a long name too'})"
+    push(song); assert card("Music").is_visible() and card("House").bounding_box()["height"] < tall - 100
     has(card("Music"), "Upstairs, volume 20"); button("Louder").click(); button("Louder").click(); page.clock.run_for(600)
     assert page.evaluate("calls.at(-1)[2].volume_level") == 0.3 and calls() == ["media_player.volume_set"]
     button("Next").click(); button("Pause").last.click(); page.clock.run_for(50); assert calls() == ["media_player.media_next_track", "media_player.media_pause"]
-    push("'media_player.b': st('paused', {volume_level: 0.2, media_title: 'A song'})"); has(card("Music"), "paused")
+    stopped = "'media_player.b': st('paused', {volume_level: 0.2, media_title: 'A song'})"
+    push(stopped); has(card("Music"), "paused")
     button("Play").click(); page.clock.run_for(50); assert calls() == ["media_player.media_play"]
-    page.clock.run_for(31 * 60_000); has(card("Music"), "Mix playlist")
-    push("'media_player.b': st('playing', {volume_level: 0.2, media_title: 'A song with a long name that goes on', media_artist: 'A band with a long name too'})")
+    push(song); button("Pause").last.click(); push(stopped); calls()
+    page.clock.run_for(50_000); assert card("Music").is_visible()
+    page.clock.run_for(11_000); assert card("Music").is_hidden()
+    push(song); push("'media_player.b': st('idle')"); assert card("Music").is_visible()  # between songs
+    page.clock.run_for(11_000); assert card("Music").is_hidden()
+    push(song)
 
     # Home: calendar
     rows = [r.inner_text().replace("\n", " ") for r in page.locator(".event").all()]
@@ -161,6 +167,51 @@ with sync_playwright() as p:
     assert not over, over
     nav("Music").click(); before = page.evaluate("polls"); page.clock.run_for(290_000); nav("Music").click(); assert page.evaluate("polls") == before
     nav("Home").click()
+
+    # Calendar page: a row per person, shared events, no-name events, holidays, month and one day
+    page.evaluate("""() => {
+      states['person.a'] = st('home'); states['person.s'] = st('Gran House');
+      const day = (n) => { const t = new Date(); t.setDate(t.getDate() + n); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+      const at = (n, hour, min = 0) => `${day(n)}T${String(hour).padStart(2, '0')}:${String(min).padStart(2, '0')}:00`;
+      const ev = (start, end, summary, extra = {}) => ({ start, end, summary, ...extra });
+      window.cal = [
+        ev(at(0, 17, 30), at(0, 19, 30), 'Jo/Sam: Team placements at the studio', { location: 'The studio on Long Road' }), ev(at(0, 19), at(0, 20), 'Alex: Blood donation'),
+        ev(at(1, 9), at(1, 10), 'Alex: One'), ev(at(1, 11), at(1, 12), 'Alex: Two'), ev(at(1, 13), at(1, 14), 'Alex: Three with a much longer name than fits'), ev(at(1, 15), at(1, 16), 'Sam: Four'),
+        ev(at(2, 15, 30), at(2, 19, 45), 'Alex/Jo: Not next to each other'), ev(day(3), day(4), 'Bins out'), ev(day(4), day(6), 'All: Weekend away'),
+        ev(at(5, 12, 30), at(5, 17), 'Jo: Baseball at a ground with a very long name indeed'), ev(at(5, 18), at(5, 19), 'Jo: Dinner'), ev(at(5, 20), at(5, 21), 'Jo: Drinks'), ev(day(9), day(10), 'Sam: Reveal'), ev(at(20, 14), at(20, 16), 'Alex: Far off')];
+      window.hols = [ev(day(3), day(4), 'Show Day (regional holiday)', { description: 'Public holiday in Elsewhere' }), ev(day(6), day(7), 'Our Day (regional holiday)', { description: 'Public holiday in Here, Elsewhere' })];
+      card.setConfig({ ...config, pages: { ...config.pages, calendar: { status: { type: 'next_event', entity: 'calendar.a' }, where: { Alex: 'person.a', Sam: 'person.s' }, holidays: { entity: 'calendar.h', region: 'Here' } } } });
+      push();
+      const old = card.hass;
+      card.hass = { ...old, callService: async (...a) => a[0] === 'calendar' && a[5] ? (window.asked = a[2], failCalendar ? Promise.reject(new Error('x')) : { response: { [a[3].entity_id]: { events: a[3].entity_id === 'calendar.h' ? hols : cal } } }) : old.callService(...a) };
+    }""")
+    nav("Calendar").click(); page.clock.run_for(200); page.wait_for_timeout(200)
+    cal = page.locator(".cal"); week = page.locator(".cal-week")
+    assert page.evaluate("asked.start_date_time").endswith("00:00:00")
+    assert cal.locator("h1").inner_text() == "March" and week.locator(".cal-day").count() == 7
+    has(week.locator(".cal-day").first, "Today"); has(week.locator(".cal-day").nth(2), "40°")
+    lanes = [x.replace("\n", " ") for x in week.locator(".cal-lane").all_inner_texts()]
+    assert lanes == ["Alex Home", "Sam Gran House", "Jo", "Other"], lanes
+    spot = lambda text: week.locator(".cal-block", has_text=text).evaluate_all("els => els.map((e) => [e.style.gridColumnStart, e.style.gridRowStart, e.style.gridRowEnd])")
+    assert spot("Team placements") == [["2", "3", "span 2"]], spot("Team placements")
+    assert [s_[1] for s_ in spot("Not next")] == ["2", "4"] and spot("Weekend away")[0][2] == "span 3", (spot("Not next"), spot("Weekend away"))
+    assert len(spot("Weekend away")) == 4 and spot("Bins out")[0][1] == "5" and not spot("Show Day") and spot("Our Day")[0][1] == "5"
+    has(week.locator(".cal-block.tight").first, "Three"); has(week, "5:30 to 7:30 pm"); has(page.locator(".cal-later"), "Reveal")
+    fit = "[...document.querySelector('tablet-dashboard-screen').shadowRoot.querySelectorAll('.cal-week, .cal-day, .cal-lane, .cal-block, .cal-cell, .cal-month, .cal-later')].filter(e => e.getClientRects().length && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1)).map(e => e.className + ': ' + e.innerText)"
+    assert not page.evaluate(fit), page.evaluate(fit)
+    page.screenshot(path=OUT / "calendar-week.png")
+    has(week, "+1 more")
+    assert "rgb(255, 179, 227) 0%" in week.locator(".cal-block", has_text="Team placements").locator(".cal-event").evaluate("e => e.style.background")
+    week.locator(".cal-block", has_text="Team placements").click(); has(page.locator(".cal-sheet"), "The studio on Long Road"); has(page.locator(".cal-sheet"), "Blood donation")
+    page.screenshot(path=OUT / "calendar-day.png"); page.locator(".cal-sheet").get_by_text("Close").click(); assert page.locator(".cal-sheet").is_hidden()
+    cal.get_by_text("Month", exact=True).click(); assert page.locator(".cal-cell").count() == 28 and week.is_hidden()
+    has(page.locator(".cal-cell.today"), "10 Today"); has(page.locator(".cal-month"), "Far off"); has(page.locator(".cal-month"), "1 Apr")
+    assert not page.evaluate(fit), page.evaluate(fit)
+    page.screenshot(path=OUT / "calendar-month.png")
+    page.evaluate("failCalendar = true"); push("'calendar.a': {...states['calendar.a'], last_updated: 'y'}")
+    page.locator(".cal-cell.today").click(); page.clock.run_for(301_000)
+    assert title() == "Home"; nav("Calendar").click(); assert week.is_visible() and page.locator(".cal-sheet").is_hidden()
+    page.evaluate("failCalendar = false; card.setConfig(config); push()"); nav("Home").click()
 
     # Scene through the day
     for name, clock, weather, rise, sets in [("sunset", "08:50", "sunny", "20:00", "09:00"), ("night", "13:00", "clear-night", "19:30", "09:00"), ("storm-night", "13:00", "lightning-rainy", "19:30", "09:00"), ("rain-day", "03:00", "rainy", "20:00", "09:00"), ("part-cloud", "03:00", "partlycloudy", "20:00", "09:00")]:
@@ -281,7 +332,7 @@ with sync_playwright() as p:
     # Mistakes in the settings are explained
     for bad in ["{pages:{attic:{}}}", "{pages:{lights:{tiles:[{name:'x'}]}}}", "{pages:{home:{status:{type:'toString'}}}}", "{pages:{lights:{tiles:[{name:'x',tap:{service:'a.b'}}]}}}",
                 "{pages:{home:{energy:{solar:'a.b'}}}}", "{pages:{home:{lights:[{name:'x'}]}}}", "{pages:{home:{music:{players:[],start:{name:'x'}}}}}",
-                "{pages:{lights:{groups:[{name:'x'}]}}}", "{pages:{lights:{groups:[{name:'x',tiles:[{name:'y'}]}]}}}"]:
+                "{pages:{lights:{groups:[{name:'x'}]}}}", "{pages:{calendar:{holidays:{}}}}", "{pages:{lights:{groups:[{name:'x',tiles:[{name:'y'}]}]}}}"]:
         assert page.evaluate(f"(() => {{ try {{ document.createElement('tablet-dashboard').setConfig({bad}); return '' }} catch (e) {{ return e.message }} }})()"), bad
     assert not errors, errors
     browser.close()

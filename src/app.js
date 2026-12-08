@@ -175,7 +175,7 @@ class DashboardApp {
   touched() {
     clearTimeout(this.idleTimer);
     const minutes = this.config.idle_minutes ?? 5;
-    if (minutes > 0) this.idleTimer = setTimeout(() => { this.options.hidden = true; this.open('home'); this.built.home.idle?.(); }, minutes * 60000);
+    if (minutes > 0) this.idleTimer = setTimeout(() => { this.options.hidden = true; this.open('home'); Object.values(this.built).forEach((p) => p.idle?.()); }, minutes * 60000);
   }
 
   // Once a minute, on the minute, for the clock and event times.

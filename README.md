@@ -1,6 +1,6 @@
 # Tablet Dashboard
 
-A full-screen Home Assistant dashboard for a wall tablet, built as one custom card. Work in progress: Home and Lights are built, the other pages are placeholders.
+A full-screen Home Assistant dashboard for a wall tablet, built as one custom card. Work in progress: Home, Calendar and Lights are built, the other pages are placeholders.
 
 This repository holds generic code only. Entities, names and actions go in the card's settings in Home Assistant.
 
@@ -90,6 +90,18 @@ Every part is optional. A part without settings says "Not set up".
     camera_seconds: 10
     door: { name: Garage door, confirm: true, tap: { action: button.press, target: { entity_id: button.example } } }
 ```
+
+The music card only shows while one of the `players` is playing. It stays for a minute after Pause is tapped on it. `start` is accepted but not shown.
+
+### Calendar
+The page works with no extra settings: it uses the calendar from its `status`, the `people` colours and the Home `forecast`. Rows follow the order of `people`.
+```yaml
+  calendar:
+    status: { type: next_event, entity: calendar.example }
+    where: { Alex: person.alex }          # optional: Home, Out or the zone under each name
+    holidays: { entity: calendar.holidays, region: Example State }   # optional
+```
+Events with no name, and holidays, go in an "Other" row. Tap a day or an event to read it in full. Month shows four weeks from this Monday.
 
 ### Lights
 With `front` or `groups`, the Lights page replaces the plain tiles. The house picture and weather come from the Home settings.

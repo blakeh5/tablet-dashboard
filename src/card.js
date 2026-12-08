@@ -36,6 +36,10 @@ function checkConfig(config) {
     }
     if (page?.tiles && !Array.isArray(page.tiles)) fail(`${id}: "tiles" must be a list`);
     if (id === 'home' && page) checkHome(page, fail);
+    if (id === 'calendar') {
+      if (page?.where && (typeof page.where !== 'object' || Array.isArray(page.where))) fail('calendar: "where" must give an entity for each name');
+      if (page?.holidays && !page.holidays.entity) fail('calendar: "holidays" needs an "entity"');
+    }
     const grouped = id === 'lights' ? page?.groups : null;
     if (grouped && (!Array.isArray(grouped) || grouped.some((g) => !g?.name || !Array.isArray(g.tiles)))) fail('lights: "groups" must be a list, each with a "name" and "tiles"');
     const roomTiles = (grouped || []).flatMap((g) => g.tiles);

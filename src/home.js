@@ -204,24 +204,27 @@ function lightsCard(app, settings) {
 
 // ---- Music
 
-// What is playing, else something paused that was seen playing here in the last half hour.
-// Speakers can stay "paused" for days, and look newly paused each time they reconnect.
-// Play shouldn't bring back an old song in another room.
-function currentPlayer(hass, players, heard) {
-  const usable = players.filter((p) => !problem(hass, p.entity));
-  const state = (p) => hass.states[p.entity];
-  const playing = usable.filter((p) => ['playing', 'buffering'].includes(state(p).state));
-  for (const p of playing) heard.set(p.entity, Date.now());
-  return playing[0] || usable.find((p) => state(p).state === 'paused' && Date.now() - (heard.get(p.entity) || 0) < 30 * 60000) || null;
-}
+// The card is only there while something is playing. It stays a moment between songs,
+// and for a minute after Pause is tapped here, so that can be undone.
+const BETWEEN_SONGS = 10000;
+const AFTER_PAUSE = 60000;
 
 function musicCard(app, settings) {
   const s = settings.music;
   if (!s) return unsetCard(app, 'music', 'Music', 'music');
-  const starter = s.start && s.players.find((p) => p.entity === s.start.player);
-  const heard = new Map();
-  const current = () => currentPlayer(app.hass, s.players, heard);
-  const active = () => current() || starter || null;
+  let last = null; // { player, until }: the one just playing
+  let paused = null; // the same, after Pause was tapped here
+  let timer = 0;
+  function current() {
+    const usable = (p) => !problem(app.hass, p.entity);
+    const playing = s.players.find((p) => usable(p) && ['playing', 'buffering'].includes(app.hass.states[p.entity].state));
+    const now = Date.now();
+    if (playing) {
+      last = { player: playing, until: now + BETWEEN_SONGS };
+      return playing;
+    }
+    return [paused, last].find((held) => held && now < held.until && usable(held.player))?.player || null;
+  }
   const call = (player, action, data) => runFor(app, player.name, [{ action: `media_player.${action}`, target: { entity_id: player.entity }, data }]);
   const picture = h('img', { alt: '', hidden: '' });
   picture.addEventListener('error', () => { picture.hidden = true; });
@@ -234,8 +237,11 @@ function musicCard(app, settings) {
     const now = current();
     busy = true;
     update();
-    if (now) await call(now, app.hass.states[now.entity].state === 'paused' ? 'media_play' : 'media_pause');
-    else if (s.start) await runFor(app, s.start.name, asList(s.start.tap));
+    if (now) {
+      const resume = app.hass.states[now.entity].state === 'paused';
+      paused = resume ? null : { player: now, until: Date.now() + AFTER_PAUSE };
+      if (!await call(now, resume ? 'media_play' : 'media_pause')) paused = null;
+    }
     busy = false;
     update();
   }, playIcon);
@@ -245,7 +251,7 @@ function musicCard(app, settings) {
     read: () => { const v = app.hass.states[p.entity]?.attributes.volume_level; return v == null ? null : Math.round(v * 100); },
     limits: () => [0, 100], send: (value) => call(p, 'volume_set', { volume_level: value / 100 }), changed: () => update(), wait: 500,
   })]));
-  const volume = () => volumes.get(active()?.entity);
+  const volume = () => volumes.get(current()?.entity);
   const quieter = pushButton({ class: 'round', 'aria-label': 'Quieter' }, () => volume().press(-5), '−');
   const louder = pushButton({ class: 'round', 'aria-label': 'Louder' }, () => volume().press(5), '+');
   const card = linkCard(app, 'music', 'Music', 'music');
@@ -254,14 +260,17 @@ function musicCard(app, settings) {
   function update() {
     const { hass } = app;
     const now = current();
-    const player = active();
-    const state = now && hass.states[now.entity];
-    const playing = Boolean(now) && state.state !== 'paused';
-    const usable = Boolean(player) && !problem(hass, player.entity);
+    clearTimeout(timer);
+    card.el.hidden = !now;
+    if (!now) return;
+    const state = hass.states[now.entity];
+    const playing = ['playing', 'buffering'].includes(state.state);
+    // Look again when the time to stay runs out, as nothing else may change.
+    if (!playing) timer = setTimeout(update, Math.max(...[paused, last].map((held) => (held?.until ?? 0) - Date.now()), 0) + 50);
     const title = state && [state.attributes.media_title, state.attributes.media_artist].filter(Boolean).join(', ');
-    setText(line, busy ? 'Sending' : now ? title || (playing ? 'Playing' : 'Paused') : s.start ? s.start.name : 'Nothing playing');
-    const level = usable ? volume().value() : null;
-    setText(where, !player ? '' : !usable ? `${player.name}, unavailable` : `${player.name}${level == null ? '' : `, volume ${level}`}${now && !playing ? ', paused' : ''}`);
+    setText(line, busy ? 'Sending' : title || (playing ? 'Playing' : 'Paused'));
+    const level = volume().value();
+    setText(where, `${now.name}${level == null ? '' : `, volume ${level}`}${state.state === 'paused' ? ', paused' : ''}`);
     const art = state?.attributes.entity_picture;
     const url = art ? hass.hassUrl(art) : '';
     if (picture.dataset.url !== url) {
@@ -271,11 +280,12 @@ function musicCard(app, settings) {
     }
     setAttr(play, 'aria-label', playing ? 'Pause' : 'Play');
     setAttr(playIcon.firstChild, 'd', playing ? PAUSE : PLAY);
-    setAttr(play, 'aria-disabled', busy || !app.connected || !usable);
+    setAttr(play, 'aria-disabled', busy || !app.connected);
     setAttr(next, 'aria-disabled', !app.connected || !playing);
     for (const b of [quieter, louder]) setAttr(b, 'aria-disabled', !app.connected || level == null);
   }
-  return { el: card.el, update };
+  card.el.hidden = true;
+  return { el: card.el, update, hide() { clearTimeout(timer); } };
 }
 
 // ---- Calendar

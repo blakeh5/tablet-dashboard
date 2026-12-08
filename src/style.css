@@ -156,3 +156,50 @@ button.cover:active:not([aria-disabled=true]){transform:none;background:rgba(128
 .light-tiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .light-tiles .fav{height:58px}
 .light-tiles .fav .tile-name{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+
+.cal{position:relative}
+.cal header{height:48px;flex:none;display:flex;align-items:center;gap:16px}
+.cal header .segments{margin-left:auto;background:var(--card)}
+.cal-week{flex:1;min-height:0;display:grid;grid-template-columns:118px 190px repeat(6,minmax(0,1fr));column-gap:8px;row-gap:6px}
+.cal-day{display:flex;align-items:center;justify-content:space-between;gap:4px;min-width:0;padding:0 6px 0 12px;border-radius:14px;background:var(--card);text-align:left;line-height:1.1;font-weight:600}
+.cal-day b{display:block;font-size:26px;font-weight:700}
+.cal-day.today{background:var(--on);color:var(--onink)}
+.cal-temp{padding:4px 6px;border-radius:12px;font-size:19px;font-weight:700}
+.cal-temp[data-heat=warm]{background:#ffd39a;color:#162231}
+.cal-temp[data-heat=high]{background:#ff9466;color:#162231}
+.cal-slot{border-radius:14px;background:var(--card)}
+.cal-slot.weekend{background:var(--raise)}
+.cal-lane{display:flex;flex-direction:column;justify-content:center;min-width:0;padding:0 12px;border-radius:14px;color:#162231}
+.cal-lane>span:first-child{font-size:24px;font-weight:700;line-height:1.1;overflow:hidden;text-overflow:ellipsis}
+.cal-at{font-size:17px;line-height:1.2}
+.cal-block{position:relative;min-width:0;min-height:0;margin:3px;padding:0;display:flex;flex-direction:column;gap:3px;background:none;text-align:left;overflow:hidden}
+.cal-event{flex:1;min-height:0;display:flex;flex-direction:column;padding:6px 8px;border-radius:11px;color:#162231;font-size:16px;line-height:1.18;overflow:hidden}
+.cal-event b{flex:none;font-weight:700;white-space:pre-line}
+.cal-event span,.cal-what,.cal-chip{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.cal-week.roomy .cal-block:not(.many) .cal-event span{-webkit-line-clamp:3}
+.cal-week .cal-block.tall:not(.many) .cal-event span{-webkit-line-clamp:6}
+.cal-block.many .cal-event{padding:2px 8px;font-size:15px}
+.cal-block.many .cal-event span{-webkit-line-clamp:1}
+.cal-block.tight .cal-event{flex:0 0 auto;display:block;padding:3px 8px;white-space:nowrap;text-overflow:ellipsis}
+.cal-block.tight .cal-event b{white-space:nowrap}
+.cal-block.tight .cal-event span{display:inline;margin-left:5px}
+.cal-more{flex:none;font-size:14px;font-weight:700;line-height:1.1;padding-left:4px}
+.cal-later{height:92px;flex:none;display:flex;align-items:center;gap:22px;padding:0 20px;border-radius:20px;background:var(--card);overflow:hidden}
+.cal-next{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:0;background:none;text-align:left;line-height:1.2}
+.cal-next>span:last-child{display:flex;flex-direction:column;min-width:0}
+.cal-next .cal-what{-webkit-line-clamp:2}
+.cal-bar{width:14px;height:44px;flex:none;border-radius:7px}
+.cal-month{flex:1;min-height:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:28px repeat(4,minmax(0,1fr));gap:6px}
+.cal-dow{padding-left:10px;font-weight:700}
+.cal-cell{min-width:0;min-height:0;display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:4px;padding:6px;border-radius:14px;background:var(--card);text-align:left;overflow:hidden}
+.cal-cell.today{background:var(--raise);box-shadow:inset 0 0 0 2px var(--ink)}
+.cal-cell.past .cal-date{color:var(--mute)}
+.cal-date{flex:none;font-size:18px;font-weight:700;line-height:1.2;padding-left:3px}
+.cal-chip{flex:none;border-radius:8px;color:#162231;padding:3px 7px;font-size:15px;line-height:1.15}
+.cal-cell.busy .cal-chip{-webkit-line-clamp:1}
+.cal-shade{border-radius:20px}
+.cal-sheet{width:560px;max-height:calc(100% - 40px)}
+.cal-list{min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:12px}
+.cal-item{display:flex;gap:12px;overflow-wrap:anywhere}
+.cal-item .cal-bar{height:auto;align-self:stretch}
+.cal-sheet button{flex:none}
