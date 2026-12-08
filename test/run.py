@@ -154,7 +154,7 @@ with sync_playwright() as p:
         page.clock.run_for(10); out = page.evaluate("opened"); page.evaluate("opened = []"); return out
     def press(locator, ms=700):
         locator.hover(); page.mouse.down(); page.clock.run_for(ms); assert page.evaluate("opened") == []; page.mouse.up(); return opened()
-    past = lambda entity: [[entity, "history"]]
+    past = lambda entity: [[entity, "info" if entity.startswith("sensor.") else "history"]]
     push("'sensor.buy': st('0', {unit_of_measurement: 'kW'}), 'sensor.sell': st('3.2', {unit_of_measurement: 'kW'})")
     opened(); calls()
     label = lambda name: home.locator(".energy-label", has_text=name)

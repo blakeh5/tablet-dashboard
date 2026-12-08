@@ -17,7 +17,7 @@ Home Assistant's own history window, by one rule on every page:
 - **Tap** a figure or a chart: energy labels on the house, the air con temperature and target, the figures, charts and chart key on Energy, and a person's name on Calendar (with `where`).
 - **Hold** anything whose tap already does something else, then let go: lights, front light buttons, rooms, air con buttons, the alarm, and a side button that shows a reading.
 
-The temperature outside opens the weather window instead. Counts, averages and the pillars switch stand for several devices, so they have no history of their own. The history window's back arrow leads to Home Assistant's normal controls for that device. It closes with the idle return.
+The temperature outside opens the weather window instead. Counts, averages and the pillars switch stand for several devices, so they have no history of their own. Sensors open with their chart and a close button. Other devices open on the history view, where the back arrow leads to Home Assistant's normal controls for that device. It closes with the idle return.
 
 ## Settings
 ```yaml

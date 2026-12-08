@@ -184,8 +184,9 @@ class DashboardApp {
     if (minutes > 0) this.idleTimer = setTimeout(() => { this.options.hidden = true; this.closeHistory(); this.open('home'); Object.values(this.built).forEach((p) => p.idle?.()); }, minutes * 60000);
   }
 
-  // Opens on the history view, which has no switches on it.
-  openHistory(entityId, view = 'history') {
+  // A sensor's first view already has its chart, and a close button, so it opens there.
+  // Anything else opens on the history view, which has no switches on it.
+  openHistory(entityId, view = /^(binary_)?sensor\./.test(entityId) ? 'info' : 'history') {
     if (!this.running || !entityId || !this.hass?.states[entityId]) return;
     if (!this.connected) return this.toast('No connection to Home Assistant');
     this.onHistory(entityId, view);
