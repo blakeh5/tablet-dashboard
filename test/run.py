@@ -90,7 +90,7 @@ with sync_playwright() as p:
     def push(js="", connected="true"): page.evaluate(f"push({{{js}}}, {connected})"); page.clock.run_for(50)
 
     # Side buttons, their status lines and every page
-    has(nav("Calendar"), "3:30 pm"); has(nav("Air con"), "22.8°"); has(nav("Cameras"), "Disarmed")
+    assert "pm" not in nav("Calendar").inner_text(); has(nav("Air con"), "22.8°"); has(nav("Cameras"), "Disarmed")
     has(nav("Energy"), "4.2 kW"); has(nav("Lights"), "1 on"); has(nav("Music"), "Off")
     page.screenshot(path=OUT / "home-light.png")
     for name in ["Calendar", "Air con", "Cameras", "Energy", "Lights", "Music", "Home"]:

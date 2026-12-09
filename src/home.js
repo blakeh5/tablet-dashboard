@@ -384,6 +384,31 @@ function doorCard(app, settings) {
   const frame = h('span', { class: 'fill' });
   const note = h('span', { class: 'camera-note' }, settings.camera ? 'Loading' : 'Camera not set up');
   let taken = 0;
+  let stream = null; // Home Assistant's own live video element, while it is showing
+
+  // Live video where Home Assistant can supply it, which is smooth; the stills below are the fallback.
+  async function startLive() {
+    if (settings.camera_live === false || stream || !settings.camera) return;
+    const ready = await Promise.race([customElements.whenDefined('ha-camera-stream').then(() => true), new Promise((r) => setTimeout(() => r(false), 4000))]);
+    if (!ready || stream || !shown) return;
+    const el = document.createElement('ha-camera-stream');
+    el.className = 'fill';
+    el.muted = true;
+    el.controls = false;
+    el.hass = app.hass;
+    el.stateObj = app.hass.states[settings.camera];
+    stream = el;
+    poll.stop();
+    frame.replaceChildren(el);
+    taken = Date.now();
+    update();
+  }
+  function stopLive() {
+    if (!stream) return;
+    stream.remove();
+    stream = null;
+  }
+  let shown = false;
 
   // A new still every few seconds, swapped in only once it has arrived.
   const poll = poller(app, async () => {
@@ -409,6 +434,7 @@ function doorCard(app, settings) {
   const door = settings.door ? createTile(app, settings.door, 'fav') : null;
 
   function update() {
+    if (stream) { stream.hass = app.hass; stream.stateObj = app.hass.states[settings.camera]; taken = Date.now(); }
     if (settings.camera) {
       const old = Date.now() - taken > 60000;
       note.hidden = !old;
@@ -425,8 +451,8 @@ function doorCard(app, settings) {
       h('button', { class: 'camera', type: 'button', 'aria-label': 'Front door camera, open Cameras', onclick: () => app.open('cameras') }, frame, note),
       h('div', { class: 'door-buttons' }, door?.el, alarm ? alarmButton : null)),
     update,
-    show() { if (settings.camera) poll.start(); },
-    hide() { poll.stop(); door?.stop(); },
+    show() { shown = true; if (settings.camera) { poll.start(); startLive(); } },
+    hide() { shown = false; poll.stop(); stopLive(); door?.stop(); },
   };
 }
 

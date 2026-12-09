@@ -132,7 +132,9 @@ function lightColour(hass, id) {
 function beamBackground(key, colour) {
   if (key === 'plants') return 'radial-gradient(closest-side,#fff3b8,#e6ff8a88 45%,transparent)';
   if (key === 'strip') return `linear-gradient(#fff,${colour} 4%,${colour}66 30%,transparent)`;
-  return `radial-gradient(130% 100% at ${BEAMS[key].from},#fff,${colour} 10%,${colour}99 45%,transparent)`;
+  // Up/down fittings: a short bright wedge that fades out, not a wash over the whole pillar.
+  const dir = key.endsWith('_up') ? 'to top' : 'to bottom';
+  return `linear-gradient(${dir},#fff,${colour} 7%,${colour}aa 28%,${colour}33 55%,transparent 75%)`;
 }
 
 const STARS = [[40, 120, 1.5], [210, 14, 1.5], [300, 52, 1.2], [392, 26, 1.8], [470, 60, 1.2], [612, 96, 1.6], [690, 130, 1.3], [650, 34, 1.4], [76, 168, 1.2]];
@@ -215,6 +217,7 @@ function createScene(app, settings) {
         const colour = lightColour(hass, settings.front_lights?.[key]);
         beam.hidden = !colour;
         if (colour) {
+          if (key.endsWith('_up') || key.endsWith('_down')) setStyle(beam, 'clipPath', key.endsWith('_up') ? 'polygon(38% 100%,62% 100%,100% 45%,50% 36%,0 45%)' : 'polygon(38% 0,62% 0,100% 55%,50% 64%,0 55%)');
           setStyle(beam, 'background', beamBackground(key, colour));
           setStyle(beam, 'opacity', ((key === 'strip' ? 0.7 : 0.9) * (0.35 + 0.65 * look.n)).toFixed(2));
         }

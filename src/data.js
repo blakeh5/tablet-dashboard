@@ -54,8 +54,8 @@ const STATUS = {
     const away = Math.round((day - today) / 864e5);
     if (attributes.all_day) return away <= 0 ? 'Today' : away < 7 ? DAYS[day.getDay()] : `${day.getDate()}/${day.getMonth() + 1}`;
     if (state === 'on') return 'Now';
-    if (away <= 0) return formatTime(start);
-    return away < 7 ? `${DAYS[day.getDay()]} ${formatTime(start)}` : `${day.getDate()}/${day.getMonth() + 1}`;
+    if (away <= 0) return 'Today';
+    return away < 7 ? DAYS[day.getDay()] : `${day.getDate()}/${day.getMonth() + 1}`;
   },
 
   alarm(hass, s) {
