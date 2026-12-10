@@ -87,9 +87,9 @@ function sceneLook(now, { rise, set }, weather) {
 const LINES = [
   { id: 'solar', name: 'Solar', colour: '#ffc65c', path: 'M1140 225V486', x: 60.4, y: 13 },
   { id: 'house', name: 'House', colour: '#7cc0ff', path: 'M1140 486H940V405', x: 56.2, y: 43 },
-  { id: 'battery', name: 'Battery', colour: '#62d6a5', path: 'M1140 486H1535V744H1468', x: 71.5, y: 82.5 },
-  // Out to the Stobie pole, then down it to the street.
-  { id: 'grid', name: 'Grid', colour: '#d3b3ff', path: 'M1140 460H1606V902', x: 88, y: 42 },
+  { id: 'battery', name: 'Battery', colour: '#62d6a5', path: 'M1140 486H1535V744H1466', x: 80, y: 45 },
+  // Straight down the garage door, then under the driveway to the street.
+  { id: 'grid', name: 'Grid', colour: '#d3b3ff', path: 'M1140 486V941', x: 59, y: 68 },
 ];
 
 // Moving dots: one every 28 units of line, travelling 40 units a second for each kW.
@@ -100,49 +100,85 @@ function flowSeconds(kw) {
   return DOT_GAP / speed;
 }
 
-// The battery stands on the ground under the inverter. Its window fills with the charge.
-const BATTERY = { x: 1386, y: 714, width: 76, height: 92, window: [1398, 728, 52, 66] };
+// The inverter hangs on the garage wall; the battery stands on the ground under it.
+const INVERTER = { x: 1370, y: 560, width: 98, height: 106 };
+// Battery: a dark cap, five white sections (each 20% of the charge, top one holds the light strip) and a dark base.
+const BATTERY = { x: 1372, width: 94, cap: [682, 5], band: [710, 3], base: [797, 11],
+  sections: [[776, 21], [755, 21], [734, 21], [713, 21], [687, 23]] }; // bottom (0 to 20%) to top (80 to 100%)
 function batteryColour(level) {
   if (level == null) return '#8a96a3';
   if (level < 20) return '#ff7a6b';
   if (level < 50) return '#ffc65c';
   return '#62d6a5';
 }
+// How full each section is, bottom first: 54% gives [1, 1, 0.7, 0, 0].
+function sectionParts(level) {
+  return BATTERY.sections.map((_s, i) => (level == null ? 0 : Math.max(0, Math.min(1, level / 20 - i))));
+}
 
-// Street along the bottom, and the pole the grid line runs to.
+// The grid runs down the garage door and under the driveway to the street.
+const PIT = { x: 1140, y: 806 };
+
 function createProps(onBattery) {
-  const road = svg('rect', { x: 0, y: 906, width: PICTURE.width, height: 35 });
-  const kerb = svg('rect', { x: 0, y: 900, width: PICTURE.width, height: 7 });
-  const pole = svg('path', { d: 'M1626 902V428h14V902Z' });
-  const arm = svg('path', { d: 'M1594 440h74v9h-74Z' });
-  const caps = svg('g', {}, [1600, 1662].map((x) => svg('rect', { x: x - 4, y: 428, width: 8, height: 12, rx: 2 })));
-  const [wx, wy, ww, wt] = BATTERY.window;
-  const body = svg('rect', { x: BATTERY.x, y: BATTERY.y, width: BATTERY.width, height: BATTERY.height, rx: 9, 'stroke-width': 3 });
-  const well = svg('rect', { x: wx, y: wy, width: ww, height: wt, rx: 4 });
-  const fill = svg('rect', { x: wx, y: wy + wt, width: ww, height: 0, rx: 3 });
-  const ticks = svg('path', { d: [0.25, 0.5, 0.75].map((k) => `M${wx} ${(wy + wt * (1 - k)).toFixed(1)}h${ww}`).join(''), 'stroke-width': 2 });
-  const foot = svg('rect', { x: BATTERY.x + 6, y: BATTERY.y + BATTERY.height - 2, width: BATTERY.width - 12, height: 6, rx: 2 });
-  const battery = svg('g', { class: 'scene-battery', role: 'button', 'aria-label': 'Battery level history' }, foot, body, well, fill, ticks);
+  const { x: ix, y: iy, width: iw, height: ih } = INVERTER;
+  const inverter = svg('rect', { x: ix, y: iy, width: iw, height: ih, rx: 7, 'stroke-width': 2 });
+  const screen = svg('rect', { x: ix + iw / 2 - 13, y: iy + 16, width: 26, height: 14, rx: 2 });
+  const digits = svg('rect', { x: ix + iw / 2 - 8, y: iy + 21, width: 16, height: 4, rx: 1 });
+  const brand = svg('rect', { x: ix + iw / 2 - 12, y: iy + 66, width: 24, height: 3, rx: 1.5 });
+  const screws = svg('g', {}, [[8, 8], [iw - 8, 8], [8, ih - 8], [iw - 8, ih - 8]].map(([dx, dy]) => svg('circle', { cx: ix + dx, cy: iy + dy, r: 2.5 })));
+  // Covers the bottom of the inverter in the picture, which is lower than this one.
+  const backing = svg('rect', { x: ix + 2, y: iy + ih - 4, width: iw - 4, height: 20 });
+  const glands = svg('g', {}, [26, 44, 70].map((dx, i) => svg('rect', { x: ix + dx - 4, y: iy + ih, width: i === 2 ? 10 : 7, height: 12, rx: 2 })));
+
+  const { x: bx, width: bw } = BATTERY;
+  const panel = ([y, t], rx = 2) => svg('rect', { x: bx, y, width: bw, height: t, rx });
+  const cap = panel(BATTERY.cap, 2);
+  const band = panel(BATTERY.band, 0);
+  const base = svg('rect', { x: bx + 3, y: BATTERY.base[0], width: bw - 6, height: BATTERY.base[1], rx: 2 });
+  const whites = BATTERY.sections.map((part) => panel(part, 3));
+  const tints = BATTERY.sections.map(([y]) => svg('rect', { x: bx + 3, y, width: bw - 6, height: 0, rx: 2 }));
+  const seams = svg('path', { d: BATTERY.sections.slice(0, 3).map(([y]) => `M${bx} ${y}h${bw}`).join(''), 'stroke-width': 1.2 });
+  const led = svg('rect', { x: bx + bw / 2 - 18, y: BATTERY.band[0] + 0.6, width: 36, height: 1.8, rx: 0.9 });
+  const battery = svg('g', { class: 'scene-battery', role: 'button', 'aria-label': 'Battery level history' }, base, whites, tints, seams, cap, band, led);
   battery.addEventListener('click', onBattery);
-  const el = svg('g', {}, road, kerb, pole, arm, caps, battery);
+
+  // Drawn over the grid line, so the run under the driveway looks buried.
+  const buried = svg('rect', { x: PIT.x - 16, y: PIT.y + 6, width: 32, height: PICTURE.height - PIT.y });
+  const lid = svg('rect', { x: PIT.x - 22, y: PIT.y - 7, width: 44, height: 14, rx: 3, 'stroke-width': 2 });
+
   return {
-    el,
+    el: svg('g', {}, backing, glands, inverter, screen, digits, brand, screws, battery),
+    over: svg('g', { 'aria-hidden': 'true' }, buried, lid),
     update(level, n) {
       const mix = (a, b) => mixColour(a, b, n * 0.75);
-      setAttr(road, 'fill', mix('#5c636c', '#141b26'));
-      setAttr(kerb, 'fill', mix('#d8d8d2', '#3c4553'));
-      for (const part of [pole, arm]) setAttr(part, 'fill', mix('#a3a8ad', '#3a4350'));
-      setAttr(caps, 'fill', mix('#6f7880', '#2a3240'));
-      setAttr(body, 'fill', mix('#f4f5f3', '#5b6676'));
-      setAttr(body, 'stroke', mix('#c9cdd0', '#3a4350'));
-      setAttr(foot, 'fill', mix('#9aa1a8', '#2a3240'));
-      setAttr(well, 'fill', mix('#dfe3e6', '#2a3240'));
-      setAttr(ticks, 'stroke', mix('#ffffff', '#5b6676'));
-      const part = level == null ? 0 : Math.max(0, Math.min(100, level)) / 100;
-      const height = (wt * part).toFixed(1);
-      setAttr(fill, 'y', (wy + wt - height).toFixed(1));
-      setAttr(fill, 'height', height);
-      setAttr(fill, 'fill', batteryColour(level));
+      const white = mix('#f6f7f6', '#5b6676');
+      const dark = mix('#45494f', '#1e2530');
+      setAttr(inverter, 'fill', white);
+      setAttr(inverter, 'stroke', mix('#cfd3d6', '#3a4350'));
+      setAttr(screen, 'fill', '#151a20');
+      setAttr(digits, 'fill', n > 0.5 ? '#7c8a99' : '#9fb3c8');
+      setAttr(brand, 'fill', mix('#9aa1a8', '#3a4350'));
+      setAttr(screws, 'fill', mix('#b9bfc4', '#3a4350'));
+      setAttr(glands, 'fill', dark);
+      setAttr(backing, 'fill', mix('#e2ded7', '#2c3442'));
+      for (const part of whites) setAttr(part, 'fill', white);
+      for (const part of [cap, band, base]) setAttr(part, 'fill', dark);
+      setAttr(seams, 'stroke', mix('#b7bcc1', '#2a3240'));
+      // Each white section takes on a soft wash of the charge colour, rising from its bottom edge.
+      const colour = batteryColour(level);
+      sectionParts(level).forEach((part, i) => {
+        const [y, t] = BATTERY.sections[i];
+        const height = ((t - 2) * part).toFixed(1);
+        setAttr(tints[i], 'y', (y + 1 + (t - 2) * (1 - part)).toFixed(1));
+        setAttr(tints[i], 'height', height);
+        setAttr(tints[i], 'fill', colour);
+        setAttr(tints[i], 'fill-opacity', (0.42 - n * 0.12).toFixed(2));
+      });
+      setAttr(led, 'fill', level == null ? '#5b6676' : colour);
+      setAttr(buried, 'fill', mix('#dcd7cf', '#2a3240'));
+      setAttr(buried, 'fill-opacity', 0.6);
+      setAttr(lid, 'fill', mix('#b8b4ad', '#2e3744'));
+      setAttr(lid, 'stroke', mix('#8f8b85', '#1e2530'));
     },
   };
 }
@@ -226,7 +262,7 @@ function createScene(app, settings) {
   const props = settings.energy ? createProps(() => app.openHistory(behind.battery)) : null;
   if (settings.energy) {
     house.append(svg('svg', { class: 'lines', viewBox: `0 0 ${PICTURE.width} ${PICTURE.height}`, fill: 'none' },
-      props.el, svg('g', { 'aria-hidden': 'true' }, lines.map((l) => [l.base, l.flow]).flat(), svg('circle', { cx: 1140, cy: 473, r: 20, fill: '#162231' }))), ...lines.map((l) => l.label));
+      props.el, svg('g', { 'aria-hidden': 'true' }, lines.map((l) => [l.base, l.flow]).flat(), svg('circle', { cx: 1140, cy: 473, r: 20, fill: '#162231' })), props.over), ...lines.map((l) => l.label));
   }
   const el = h('div', { class: 'fill' }, sky, sun,
     svg('svg', { class: 'clouds', viewBox: '0 0 744 200', preserveAspectRatio: 'xMidYMin slice', 'aria-hidden': 'true' }, stars, clouds), house, rain, missing);
