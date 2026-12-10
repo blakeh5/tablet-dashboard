@@ -83,13 +83,15 @@ function sceneLook(now, { rise, set }, weather) {
   };
 }
 
-// The lines run over the garage roof, clear of the front LED strip and pillar lights.
+// The lines meet in the middle of the garage door: solar from above, house to the left,
+// battery to the right (through the inverter), grid down and under the driveway to the street.
+// They stay below the LED strip across the top of the garage door.
+const HUB = { x: 1140, y: 620 };
 const LINES = [
-  { id: 'solar', name: 'Solar', colour: '#ffc65c', path: 'M1140 225V486', x: 60.4, y: 13 },
-  { id: 'house', name: 'House', colour: '#7cc0ff', path: 'M1140 486H940V405', x: 56.2, y: 43 },
-  { id: 'battery', name: 'Battery', colour: '#62d6a5', path: 'M1140 486H1535V744H1466', x: 80, y: 45 },
-  // Straight down the garage door, then under the driveway to the street.
-  { id: 'grid', name: 'Grid', colour: '#d3b3ff', path: 'M1140 486V941', x: 59, y: 68 },
+  { id: 'solar', name: 'Solar', colour: '#ffc65c', path: 'M1140 225V620', x: 60.4, y: 13 },
+  { id: 'house', name: 'House', colour: '#7cc0ff', path: 'M1140 620H812', x: 52, y: 58 },
+  { id: 'battery', name: 'Battery', colour: '#62d6a5', path: 'M1140 620H1370', x: 84.9, y: 54.5 },
+  { id: 'grid', name: 'Grid', colour: '#d3b3ff', path: 'M1140 620V941', x: 52, y: 91 },
 ];
 
 // Moving dots: one every 28 units of line, travelling 40 units a second for each kW.
@@ -262,7 +264,7 @@ function createScene(app, settings) {
   const props = settings.energy ? createProps(() => app.openHistory(behind.battery)) : null;
   if (settings.energy) {
     house.append(svg('svg', { class: 'lines', viewBox: `0 0 ${PICTURE.width} ${PICTURE.height}`, fill: 'none' },
-      props.el, svg('g', { 'aria-hidden': 'true' }, lines.map((l) => [l.base, l.flow]).flat(), svg('circle', { cx: 1140, cy: 473, r: 20, fill: '#162231' })), props.over), ...lines.map((l) => l.label));
+      props.el, svg('g', { 'aria-hidden': 'true' }, lines.map((l) => [l.base, l.flow]).flat(), svg('circle', { cx: HUB.x, cy: HUB.y, r: 20, fill: '#162231' })), props.over), ...lines.map((l) => l.label));
   }
   const el = h('div', { class: 'fill' }, sky, sun,
     svg('svg', { class: 'clouds', viewBox: '0 0 744 200', preserveAspectRatio: 'xMidYMin slice', 'aria-hidden': 'true' }, stars, clouds), house, rain, missing);

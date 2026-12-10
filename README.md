@@ -114,7 +114,7 @@ The page works with no extra settings: it uses the calendar from its `status`, t
 Events with no name, and holidays, go in an "Other" row. Tap a day or an event to read it in full. Month shows four weeks from this Monday.
 
 ### Energy
-Uses the power sensors, pictures and weather from the Home settings. **Play day** replays the day from Home Assistant's 5-minute statistics, so the Home power sensors and battery level need a state class. On the house picture the dots move at a speed set by the power on each line (faster for more kW), the grid line runs down the garage door and under the driveway to the street, and the battery stands on the ground under the inverter. Its five white sections each stand for 20% and take on a soft wash as it charges (green from 50%, amber from 20%, red below), with the light strip in the same colour. Tap the battery for its history. Everything below is optional.
+Uses the power sensors, pictures and weather from the Home settings. **Play day** replays the day from Home Assistant's 5-minute statistics, so the Home power sensors and battery level need a state class. On the house picture the dots move at a speed set by the power on each line (faster for more kW), the lines meet in the middle of the garage door (solar from above, house to the left, battery to the right through the inverter, grid down and under the driveway to the street), and the battery stands on the ground under the inverter. Its five white sections each stand for 20% and take on a soft wash as it charges (green from 50%, amber from 20%, red below), with the light strip in the same colour. Tap the battery for its history. Everything below is optional.
 ```yaml
   energy:
     status: { type: power, entity: sensor.a, battery: sensor.g }

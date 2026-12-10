@@ -121,7 +121,7 @@ with sync_playwright() as p:
     push("'sensor.buy': st('6', {unit_of_measurement: 'kW'})"); assert abs(secs(3) - 28 / 240) < 0.01
     push("'sensor.buy': st('0.9', {unit_of_measurement: 'kW'})")
     # Grid line ends at the street; battery stands on the ground, filled and coloured by its charge
-    assert grid.get_attribute("d") == "M1140 486V941"
+    assert grid.get_attribute("d") == "M1140 620V941"
     # Five white sections, 20% each, washed from the bottom up: 54% fills two and 70% of the third
     tints = lambda: home.locator(".scene-battery rect").evaluate_all("els => els.slice(6, 11).map(e => [+e.getAttribute('height'), e.getAttribute('fill')])")
     hs = [round(t[0], 1) for t in tints()]; assert hs[0] == 19 and hs[1] == 19 and abs(hs[2] - 19 * 0.71) < 0.2 and hs[3] == 0 and hs[4] == 0, hs
