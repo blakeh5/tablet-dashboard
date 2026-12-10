@@ -62,7 +62,16 @@ function checkConfig(config) {
       }
     }
   }
-  return { ...config, pages };
+  let advice = null;
+  if (config.advice) {
+    const a = config.advice;
+    if (typeof a.entity !== 'string') fail('advice: needs "entity"');
+    if (a.states && (typeof a.states !== 'object' || Array.isArray(a.states))) fail('advice: "states" must give a label and colour for each state');
+    if (a.battery_kwh != null && !(a.battery_kwh > 0)) fail('advice: "battery_kwh" must be a number');
+    // The battery shown in the detail comes from the Energy settings unless given here.
+    advice = { ...a, battery: a.battery || pages.home?.energy?.battery || null, battery_kwh: a.battery_kwh ?? pages.energy?.battery_kwh ?? null };
+  }
+  return { ...config, pages, advice };
 }
 
 class TabletDashboardCard extends HTMLElement {

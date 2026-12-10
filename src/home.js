@@ -77,6 +77,7 @@ function housePanel(app, settings) {
   const weather = h('button', { class: 'weather-now fig', type: 'button', onclick: () => app.openHistory(settings.weather, 'info') });
   const outlook = h('div', {});
   const left = h('div', { class: 'scene-text left' }, clock, date);
+  const advice = app.config.advice ? adviceLine(app, { cls: 'adv-pill' }) : null;
   const right = h('div', { class: 'scene-text right' }, weather, outlook);
   const rooms = { up: [], down: [] };
   for (const floor of ['up', 'down']) rooms[floor] = (settings.rooms?.[floor] || []).map((r) => roomButton(app, r, settings.aircon?.entity));
@@ -117,6 +118,7 @@ function housePanel(app, settings) {
     const words = look.night && look.condition === 'sunny' ? 'clear' : WEATHER[look.condition]?.[1] || '';
     setText(weather, `${degreesNow == null ? '' : `${Math.round(degreesNow)}° `}${words}`);
     setText(outlook, outlookText(forecast, settings.hot_day ?? 35, now));
+    advice?.update();
     if (showing === 'in') {
       setStyle(roomSky, 'background', scene.sky.style.background);
       for (const r of [...rooms.up, ...rooms.down]) r.update();
@@ -124,7 +126,7 @@ function housePanel(app, settings) {
   }
   view('out');
   return {
-    el: h('section', { class: 'scene', 'aria-label': 'House' }, scene.el, outside, inside, left, right, hasRooms ? h('div', { class: 'tabs' }, Object.values(tabs)) : null),
+    el: h('section', { class: 'scene', 'aria-label': 'House' }, scene.el, outside, inside, left, right, advice?.el, hasRooms ? h('div', { class: 'tabs' }, Object.values(tabs)) : null),
     update,
     show() { scene.show(); outlookPoll.start(); },
     hide() { scene.hide(); outlookPoll.stop(); },

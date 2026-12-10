@@ -282,3 +282,46 @@ button.en-bar,button.en-row,button.en-figure,.en-open{width:100%}
 .en-row b{white-space:nowrap}
 .en-names{font-size:17px}
 .en-empty{flex:1;display:grid;place-items:center}
+
+/* Energy advice: the line on Home and Energy, and its detail sheet */
+[data-tone=good]{--tone:#1e8e4a;--toneink:#fff}
+[data-tone=warn]{--tone:#f2a007;--toneink:#162231}
+[data-tone=bad]{--tone:#d93636;--toneink:#fff}
+[data-tone=plain]{--tone:#162231;--toneink:#fff}
+[data-tone=own]{--tone:var(--own);--toneink:#fff}
+.adv-line{display:flex;align-items:center;gap:10px;text-align:left}
+.adv-line svg{flex:none}
+.adv-dot{width:14px;height:14px;flex:none;border-radius:50%;background:var(--tone)}
+.adv-pill{position:absolute;left:14px;top:88px;height:44px;padding:0 8px 0 14px;border-radius:14px;background:var(--tone);color:var(--toneink);font-weight:600;white-space:nowrap}
+.adv-pill .adv-dot{display:none}
+.adv-card{flex:none;width:100%;height:76px;padding:0 12px 0 18px}
+.adv-card b{font-size:21px;white-space:nowrap}
+.adv-card[data-tone=plain] .adv-dot{background:var(--mute)}
+.adv-reason{flex:1;min-width:0;color:var(--mute);font-size:17px;line-height:1.2;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.adv-card svg{margin-left:auto;color:var(--mute)}
+.adv-sheet{width:580px;max-height:calc(100% - 40px);overflow-y:auto;gap:16px}
+.adv-sheet .fig{height:auto;background:none;border-radius:8px;font-weight:inherit}
+.adv-sheet .adv-badge{align-self:flex-start;display:flex;align-items:center;gap:10px;height:50px;padding:0 18px;border-radius:14px;background:var(--tone);color:var(--toneink);font-size:24px;font-weight:700}
+.adv-badge .adv-dot{display:none}
+.adv-head,.adv-body{display:flex;flex-direction:column;gap:14px}
+.adv-sheet .adv-why{margin:0;text-align:left;color:var(--ink);font-size:20px;line-height:1.3}
+.adv-battery{width:100%;display:flex;flex-direction:column;gap:8px}
+.adv-bar-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.adv-bar-head b{font-weight:600}
+.adv-track{position:relative;height:28px;border-radius:8px;background:var(--raise);overflow:hidden}
+.adv-track span{position:absolute;top:0;bottom:0}
+.adv-track .adv-fill{left:0;background:var(--bat)}
+.adv-track .adv-reserve{left:0;z-index:1;background:repeating-linear-gradient(135deg,rgba(128,140,155,.75) 0 3px,transparent 3px 8px)}
+.adv-track .adv-low{width:4px;margin-left:-2px;z-index:2;background:var(--ink)}
+.adv-track .adv-low.ac{background:#f2a007}
+.adv-keys{display:flex;flex-wrap:wrap;gap:6px 18px;color:var(--mute);font-size:16px}
+.adv-key{display:flex;align-items:center;gap:6px}
+.adv-key i{width:14px;height:14px;border-radius:4px}
+.adv-key .k-now{background:var(--bat)}
+.adv-key .k-low{width:4px;border-radius:1px;background:var(--ink)}
+.adv-key .k-ac{width:4px;border-radius:1px;background:#f2a007}
+.adv-key .k-res{background:repeating-linear-gradient(135deg,rgba(128,140,155,.75) 0 3px,transparent 3px 8px);box-shadow:inset 0 0 0 1px var(--line)}
+.adv-rows{display:flex;flex-direction:column}
+.adv-sheet .adv-row{width:100%;display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-radius:0;border-top:1px solid var(--line)}
+.adv-row b{font-weight:600;text-align:right}
+.adv-sheet .adv-when{margin:0;text-align:left;font-size:15px}

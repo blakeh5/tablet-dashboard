@@ -309,6 +309,7 @@ function energyPage(app, page, settings) {
   };
   const tabs = Object.entries(ENERGY_TABS).map(([id, name]) => [id, h('button', { type: 'button', onclick: () => { state.tab = id; update(); } }, name)]);
   const panel = h('section', { class: 'card en-panel' });
+  const advice = app.config.advice ? adviceLine(app, { full: true, cls: 'card adv-card' }) : null;
   let shown = '';
   function drawPanel() {
     const tab = TABS[state.tab];
@@ -344,6 +345,7 @@ function energyPage(app, page, settings) {
     setText(play, playing ? 'Pause' : 'Play day');
     for (const [id, el] of tabs) setAttr(el, 'aria-pressed', id === state.tab);
     drawPanel();
+    advice?.update();
   }
 
   return {
@@ -353,7 +355,7 @@ function energyPage(app, page, settings) {
         h('section', { class: 'card en-day', 'aria-label': 'Day' },
           h('div', { class: 'en-top' }, key('Solar', 'solar', source.solar), key('House', 'use', source.load), key('Battery', 'bat', source.battery), h('span', { class: 'en-buttons' }, other, play, nowButton)),
           h('div', { class: 'en-plot' }, drawing, note), scrub)),
-      h('div', { class: 'column' }, h('div', { class: 'segments en-tabs' }, tabs.map(([, el]) => el)), panel)),
+      h('div', { class: 'column' }, advice?.el, h('div', { class: 'segments en-tabs' }, tabs.map(([, el]) => el)), panel)),
     update,
     show() { scene.show(); history.start(); skies.start(); },
     hide() { clearInterval(playing); playing = 0; scene.hide(); history.stop(); skies.stop(); },

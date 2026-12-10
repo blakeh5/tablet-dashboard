@@ -1,6 +1,6 @@
 # Tablet Dashboard
 
-A full-screen Home Assistant dashboard for a wall tablet, built as one custom card. Work in progress: Home, Calendar, Energy and Lights are built, the other pages are placeholders.
+A full-screen Home Assistant dashboard for a wall tablet, built as one custom card. Work in progress: Home, Calendar, Energy (with energy advice) and Lights are built, the other pages are placeholders.
 
 This repository holds generic code only. Entities, names and actions go in the card's settings in Home Assistant.
 
@@ -132,6 +132,21 @@ Uses the power sensors, pictures and weather from the Home settings. **Play day*
     prices: { now: sensor.general_price, forecast: sensor.general_forecast, retailer: Example, buy: 45, sell: 1 }   # Amber sensors; rates in cents
 ```
 Dotted lines are a forecast: solar from the `detailedForecast` attribute, house use from the average of the last 7 days at that time, and the battery worked out from both. House use in kWh is added up from the recorded power.
+
+### Energy advice
+One sensor in Home Assistant says what to do with energy now; the card only shows it. Set at the top level, beside `pages`, as it shows on both Home (under the date) and Energy (above the tabs, with the reason). Tap it for the detail; hold it for the sensor's history.
+```yaml
+advice:
+  entity: sensor.example_energy_advice
+  battery: sensor.example_battery_level   # optional: the Home energy battery
+  battery_kwh: 20                         # optional: the Energy battery_kwh; needed for the reserve mark
+  states:                                 # label and colour for each state; colour green, neutral, amber, red or any CSS colour
+    use_freely: { label: Use freely, colour: green }
+    on_track: { label: On track, colour: neutral }
+    go_easy: { label: Go easy, colour: amber }
+    on_grid: { label: On grid, colour: red }
+```
+A state not listed shows the sensor's `title` attribute in neutral. The detail uses whichever of these attributes the sensor has, and leaves out the rest: `reason`, `spare_kwh`, `margin_kwh`, `with_ac_margin_kwh`, `lowest_pct`, `with_ac_lowest_pct`, `lowest_at`, `takeover_at`, `full_at`, `grid_kwh`, `with_ac_grid_kwh`, `grid_from`, `ac_budget_kwh`, `buy_price` and `sell_price` (in dollars), `tariff`, `reserve_kwh` and `updated`. Times are ISO dates. Every figure in it opens the advice sensor's history, and the battery bar the battery's.
 
 ### Lights
 With `front` or `groups`, the Lights page replaces the plain tiles. The house picture and weather come from the Home settings.
