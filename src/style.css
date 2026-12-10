@@ -325,3 +325,7 @@ button.en-bar,button.en-row,button.en-figure,.en-open{width:100%}
 .adv-sheet .adv-row{width:100%;display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:8px 0;border-radius:0;border-top:1px solid var(--line)}
 .adv-row b{font-weight:600;text-align:right}
 .adv-sheet .adv-when{margin:0;text-align:left;font-size:15px}
+
+.adv-forecast{display:flex;flex-direction:column;gap:8px}
+.adv-sheet .adv-open{width:100%}
+.adv-chart{display:block;width:100%;overflow:visible}

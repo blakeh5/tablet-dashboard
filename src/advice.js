@@ -72,8 +72,6 @@ function adviceRows(a, now = Date.now()) {
     const from = adviceTime(a.grid_from, now);
     rows.push(['From the grid', `${kwhText(grid ?? 0)}${acGrid != null && acGrid !== grid ? `, ${kwhText(acGrid)} with air con` : ''}${from ? `, from ${from}` : ''}`]);
   }
-  const ac = num(a.ac_budget_kwh);
-  if (ac != null) rows.push(['Air con allowed for', kwhText(ac)]);
   const full = adviceTime(a.full_at, now);
   if (full) rows.push(['Battery full', full]);
   const takeover = adviceTime(a.takeover_at, now);
@@ -121,6 +119,68 @@ function adviceBar(app, a) {
       reserve != null ? key('k-res', `Reserve ${Math.round(reserve)}%`) : null));
 }
 
+
+// The battery forecast the sensor works out: [{ at, pct, with_ac_pct }] in half-hours, from now.
+// Drawn dotted, as it is an estimate. Without the series, the sheet just has the bar.
+const ADV_CHART = { width: 536, height: 140, top: 8 };
+function adviceSeries(a) {
+  if (!Array.isArray(a.forecast)) return [];
+  return a.forecast.map((p) => ({ at: Date.parse(p?.at ?? p?.time), pct: num(p?.pct), ac: num(p?.with_ac_pct) }))
+    .filter((p) => !Number.isNaN(p.at) && (p.pct != null || p.ac != null)).sort((x, y) => x.at - y.at);
+}
+
+function adviceChart(app, a) {
+  const s = app.config.advice;
+  const list = adviceSeries(a);
+  if (list.length < 2) return null;
+  const from = list[0].at;
+  const to = list.at(-1).at;
+  const x = (t) => ((t - from) / (to - from) * ADV_CHART.width).toFixed(1);
+  const y = (v) => (ADV_CHART.height - Math.max(0, Math.min(100, v)) / 100 * (ADV_CHART.height - ADV_CHART.top)).toFixed(1);
+  const path = (name) => {
+    let d = '';
+    let pen = false;
+    for (const p of list) {
+      if (p[name] == null) { pen = false; continue; }
+      d += `${pen ? 'L' : 'M'}${x(p.at)} ${y(p[name])}`;
+      pen = true;
+    }
+    return d;
+  };
+  const parts = [];
+  const reserve = s.battery_kwh && num(a.reserve_kwh) != null ? num(a.reserve_kwh) / s.battery_kwh * 100 : null;
+  if (reserve != null) {
+    parts.push(svg('path', { d: `M0 ${y(reserve)}H${ADV_CHART.width}`, 'stroke-dasharray': '2 5', style: 'stroke:var(--mute)' }));
+    parts.push(svg('text', { x: ADV_CHART.width, y: (Number(y(reserve)) - 5).toFixed(1), class: 'en-axis', 'text-anchor': 'end' }, 'Reserve'));
+  }
+  const takeover = Date.parse(a.takeover_at);
+  if (takeover > from && takeover < to) parts.push(svg('path', { d: `M${x(takeover)} 0V${ADV_CHART.height}`, style: 'stroke:var(--line)', 'stroke-width': 2 }));
+  for (const [name, colour, width] of [['ac', '#f2a007', 3], ['pct', 'var(--bat)', 3.5]]) {
+    const d = path(name);
+    if (d) parts.push(svg('path', { d, fill: 'none', 'stroke-width': width, 'stroke-linejoin': 'round', 'stroke-dasharray': '3 6', style: `stroke:${colour}` }));
+  }
+  parts.push(svg('path', { d: `M0 ${ADV_CHART.height}H${ADV_CHART.width}`, style: 'stroke:var(--line)' }));
+  // The lowest point of each line gets a dot.
+  for (const [name, colour] of [['ac', '#f2a007'], ['pct', 'var(--bat)']]) {
+    const known = list.filter((p) => p[name] != null);
+    if (!known.length) continue;
+    const low = known.reduce((m, p) => (p[name] < m[name] ? p : m));
+    if (low === known[0]) continue;
+    parts.push(svg('circle', { cx: x(low.at), cy: y(low[name]), r: 6, style: `fill:${colour};stroke:var(--card);stroke-width:2px` }));
+  }
+  // Time marks every few hours, on the hour.
+  const marks = [];
+  for (let t = Math.ceil(from / HOUR) * HOUR; t < to; t += HOUR) {
+    if (new Date(t).getHours() % 3 === 0 && Number(x(t)) > 16 && Number(x(t)) < ADV_CHART.width - 16) marks.push(t);
+  }
+  parts.push(svg('text', { x: 0, y: ADV_CHART.height + 22, class: 'en-axis' }, 'Now'));
+  for (const t of marks) parts.push(svg('text', { x: x(t), y: ADV_CHART.height + 22, class: 'en-axis', 'text-anchor': 'middle' }, shortHour(t)));
+  const lowest = list.filter((p) => p.pct != null).reduce((m, p) => (m == null || p.pct < m.pct ? p : m), null);
+  const words = lowest ? `Battery forecast, lowest ${Math.round(lowest.pct)}% at ${formatTime(new Date(lowest.at))}` : 'Battery forecast';
+  return historyTap(app, s.battery, { class: 'adv-open', 'aria-label': `${words}. Battery history` },
+    svg('svg', { class: 'adv-chart', viewBox: `0 0 ${ADV_CHART.width} ${ADV_CHART.height + 30}`, role: 'img', 'aria-label': words }, parts));
+}
+
 // The sheet. Built once; drawn again only when what it shows changes.
 function adviceSheet(app) {
   const s = app.config.advice;
@@ -144,9 +204,11 @@ function adviceSheet(app) {
     head.replaceChildren(badge, now.reason ? h('p', { class: 'adv-why' }, now.reason) : null);
     if (!now.ok) { body.replaceChildren(); return; }
     const rows = adviceRows(now.a);
+    const chart = adviceChart(app, now.a);
     const updated = adviceTime(now.a.updated);
     body.replaceChildren(...[
-      adviceBar(app, now.a),
+      chart ? h('div', { class: 'adv-forecast' }, h('div', { class: 'adv-bar-head' }, h('b', {}, 'Battery forecast'), h('span', { class: 'mute' }, 'estimate')), chart,
+        h('div', { class: 'adv-keys' }, h('span', { class: 'adv-key' }, h('i', { class: 'k-now' }), 'As things are'), adviceSeries(now.a).some((q) => q.ac != null) ? h('span', { class: 'adv-key' }, h('i', { class: 'k-ac' }), 'With air con as usual') : null, h('span', { class: 'adv-key' }, h('i', { class: 'k-res' }), 'Reserve'))) : adviceBar(app, now.a),
       rows.length ? h('div', { class: 'adv-rows' }, rows.map(([name, value]) => historyTap(app, s.entity, { class: 'adv-row' }, h('span', { class: 'mute' }, name), h('b', {}, value)))) : null,
       updated ? h('p', { class: 'adv-when' }, `Worked out at ${updated}`) : null,
     ].filter(Boolean));

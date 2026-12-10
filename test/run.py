@@ -25,7 +25,7 @@ SETUP = """() => {
     'camera.a': st('idle', { entity_picture: '/api/camera_proxy/camera.a?token=1' }),
     'sensor.advice': st('use_freely', { title: 'Use freely', reason: 'Battery full. 49 kWh spare solar today.', spare_kwh: 49.3, margin_kwh: 13.1, with_ac_margin_kwh: 4.9, lowest_pct: 75, with_ac_lowest_pct: 35,
       lowest_at: new Date(new Date().setHours(32, 0, 0, 0)).toISOString(), takeover_at: new Date(new Date().setHours(32, 0, 0, 0)).toISOString(), full_at: null, grid_kwh: 0, with_ac_grid_kwh: 0, grid_from: null,
-      ac_budget_kwh: 7.8, buy_price: 0.45, sell_price: 0.01, tariff: 'flat', reserve_kwh: 2, updated: new Date().toISOString() }),
+      buy_price: 0.45, sell_price: 0.01, tariff: 'flat', reserve_kwh: 2, updated: new Date().toISOString() }),
     'light.p1': st('on', { rgb_color: [255, 0, 0] }), 'light.p2': st('on', { rgb_color: [0, 255, 0] }), 'light.strip': st('on', { rgb_color: [255, 0, 0] }),
   };
   states['media_player.b'].last_changed = new Date().toISOString(); // as after reconnecting
@@ -482,15 +482,26 @@ with sync_playwright() as p:
     # Energy advice: a line on Energy and Home, and the detail sheet behind it
     eight = "new Date(new Date().setHours(32, 0, 0, 0)).toISOString()"
     push(f"'sensor.advice': st('use_freely', {{...states['sensor.advice'].attributes, lowest_at: {eight}, takeover_at: {eight}, updated: new Date().toISOString()}})")
-    adv = page.locator(".adv-card"); has(adv, "Use freely"); has(adv, "49 kWh spare solar today"); assert adv.get_attribute("data-tone") == "good"
+    adv = page.locator(".adv-card"); has(adv, "Use freely")
+    assert page.locator(".adv-chart").count() == 0; has(adv, "49 kWh spare solar today"); assert adv.get_attribute("data-tone") == "good"
     adv.click(); sheet = page.locator(".adv-sheet"); assert sheet.is_visible()
-    for text in ["Spare solar today", "49.3 kWh", "Margin above reserve", "13.1 kWh", "With air con as usual", "4.9 kWh", "Now 96%", "Lowest 75%", "With air con 35%", "Reserve 10%", "Air con allowed for", "7.8 kWh", "8:00 am tomorrow", "Buy 45c, feed-in 1c, flat rate", "Worked out at"]:
+    for text in ["Spare solar today", "49.3 kWh", "Margin above reserve", "13.1 kWh", "With air con as usual", "4.9 kWh", "Now 96%", "Lowest 75%", "With air con 35%", "Reserve 10%", "8:00 am tomorrow", "Buy 45c, feed-in 1c, flat rate", "Worked out at"]:
         has(sheet, text)
     assert sheet.locator(".adv-row", has_text="From the grid").count() == 0 and sheet.locator(".adv-row", has_text="Battery full").count() == 0
     spill_a = "[...document.querySelector('tablet-dashboard-screen').shadowRoot.querySelectorAll('.adv-sheet, .adv-sheet *')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className)"
     assert not page.evaluate(spill_a), page.evaluate(spill_a); page.screenshot(path=OUT / "advice-sheet.png")
+    assert "Air con allowed" not in sheet.inner_text()
     opened(); sheet.locator(".adv-row", has_text="Spare").click(); assert opened() == past("sensor.advice")
     sheet.locator(".adv-battery").click(); assert opened() == past("sensor.soc")
+    sheet.get_by_text("Close").click()
+    fc = "Array.from({length: 33}, (_, i) => ({at: new Date(Date.now() + i * 18e5).toISOString(), pct: Math.max(6, 96 - i * 3), with_ac_pct: Math.max(0, 96 - i * 4)}))"
+    push(f"'sensor.advice': st('use_freely', {{...states['sensor.advice'].attributes, forecast: {fc}}})")
+    adv.click(); assert sheet.locator(".adv-chart").count() == 1 and sheet.locator(".adv-chart path[stroke-dasharray]").count() >= 3
+    has(sheet, "Battery forecast"); has(sheet, "With air con as usual"); assert sheet.locator(".adv-track").count() == 0
+    assert not page.evaluate(spill_a), page.evaluate(spill_a); page.screenshot(path=OUT / "advice-sheet-forecast.png")
+    opened(); sheet.locator(".adv-open").click(); assert opened() == past("sensor.soc")
+    push("'sensor.advice': st('use_freely', {...states['sensor.advice'].attributes, forecast: [{at: 'x', pct: 5}]})"); assert sheet.locator(".adv-chart").count() == 0 and sheet.locator(".adv-track").count() == 1
+    sheet.get_by_text("Close").click(); adv.click()
     push("'sensor.advice': st('go_easy', {...states['sensor.advice'].attributes, title: 'Go easy', reason: 'Battery may reach the reserve at 5:30 am. Hold off on the dryer.', margin_kwh: -0.8, with_ac_margin_kwh: -3.1, lowest_pct: 6, with_ac_lowest_pct: 0, grid_kwh: 0.8, with_ac_grid_kwh: 3.1, grid_from: new Date(new Date().setHours(5, 30, 0, 0)).toISOString(), spare_kwh: 0, full_at: new Date(new Date().setHours(14, 0, 0, 0)).toISOString()})")
     has(sheet, "Go easy"); has(sheet, "Hold off"); has(sheet, "0.8 kWh, 3.1 kWh with air con, from 5:30 am"); has(sheet, "Battery full"); has(sheet, "−0.8 kWh")
     sheet.get_by_text("Close").click(); assert sheet.is_hidden(); theme.click(); adv.click(); page.clock.run_for(50); page.screenshot(path=OUT / "advice-sheet-dark.png")
