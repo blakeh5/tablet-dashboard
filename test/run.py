@@ -114,6 +114,20 @@ with sync_playwright() as p:
     has(card("House"), "Grid 0.9 kW in"); assert grid.evaluate("e => e.style.animationDirection") == "reverse"
     assert page.locator(".flow").nth(2).get_attribute("data-on") == "false"
     push("'sensor.in': st('0.6', {unit_of_measurement: 'kW'})")
+    # Dot speed follows the power: 0.9 kW on the grid and 0.6 kW on the battery, 28 units apart at 40 units a second per kW
+    secs = lambda i: float(page.locator(".flow").nth(i).evaluate("e => e.style.animationDuration")[:-1])
+    assert abs(secs(3) - 28 / 36) < 0.01 and abs(secs(2) - 28 / 24) < 0.01, (secs(2), secs(3))
+    push("'sensor.buy': st('0.95', {unit_of_measurement: 'kW'})"); assert abs(secs(3) - 28 / 36) < 0.01  # small change: no jolt
+    push("'sensor.buy': st('6', {unit_of_measurement: 'kW'})"); assert abs(secs(3) - 28 / 240) < 0.01
+    push("'sensor.buy': st('0.9', {unit_of_measurement: 'kW'})")
+    # Grid line ends at the street; battery stands on the ground, filled and coloured by its charge
+    assert grid.get_attribute("d").endswith("V902")
+    fill = home.locator(".scene-battery rect").nth(3)
+    assert abs(float(fill.get_attribute("height")) - 66 * 0.542) < 0.2 and fill.get_attribute("fill") == "#62d6a5"
+    push("'sensor.soc': st('35')"); assert fill.get_attribute("fill") == "#ffc65c"
+    push("'sensor.soc': st('12')"); assert fill.get_attribute("fill") == "#ff7a6b"
+    push("'sensor.soc': st('unavailable')"); assert fill.get_attribute("height") == "0.0"; has(card("House"), "Battery No reading")
+    push("'sensor.soc': st('54.2')")
     button("Rooms").click(); has(page.locator(".room").nth(0), "60%"); has(page.locator(".room").nth(1), "Off")
     page.screenshot(path=OUT / "rooms.png"); button("Energy").click()
 
@@ -444,6 +458,9 @@ with sync_playwright() as p:
     for name, entity in [("Solar history", "sensor.pv"), ("House history", "sensor.load"), ("Battery history", "sensor.soc")]:
         enb(name).click(); assert opened() == past(entity), name
     en.locator(".energy-label", has_text="Grid").click(); assert opened() == past("sensor.sell")
+    enb("Battery level history").click(); assert opened() == past("sensor.soc")
+    # Replay: the battery on the picture follows the recorded charge
+    fill = en.locator(".scene-battery rect").nth(3); assert abs(float(fill.get_attribute("height")) - 66 * 0.964) < 0.2
     panel.locator(".en-figure").click(); assert opened() == past("sensor.made")
     panel.locator(".en-bar", has_text="Forecast").click(); assert opened() == past("sensor.f1")
     panel.locator(".en-day-column").nth(2).click(); assert opened() == past("sensor.f3")
@@ -456,6 +473,7 @@ with sync_playwright() as p:
     scrub(23.95); has(page.locator(".en-when"), "11:55 pm, forecast"); level = en.locator(".energy-label", has_text="Battery").inner_text(); assert "80" < level.split()[1].strip("%") < "99", level
     enb("Play day").click(); page.clock.run_for(2000); has(page.locator(".en-when"), "am"); enb("Pause").click(); stopped_at = page.locator(".en-when").inner_text(); page.clock.run_for(1000); assert page.locator(".en-when").inner_text() == stopped_at
     enb("Play day").click(); page.clock.run_for(25_000); has(page.locator(".en-when"), "11:55 pm"); assert enb("Play day").is_visible()
+    assert float(fill.get_attribute("height")) < 66 * 0.95, fill.get_attribute("height")
     enb("Yesterday").click(); has(page.locator(".en-when"), "Yesterday, 1:"); has(en, "House 4.1 kW"); shot("yesterday")
     enb("Now").click(); has(page.locator(".en-when"), "Now,"); has(en, "House 1.6 kW")
     enb("Battery").click(); has(panel, "96%"); has(panel, "19.3 kWh stored"); has(panel, "10.2 kWh"); has(panel, "99%"); assert page.locator(".en-ahead").count() == 1; shot("battery")

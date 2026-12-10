@@ -87,9 +87,65 @@ function sceneLook(now, { rise, set }, weather) {
 const LINES = [
   { id: 'solar', name: 'Solar', colour: '#ffc65c', path: 'M1140 225V486', x: 60.4, y: 13 },
   { id: 'house', name: 'House', colour: '#7cc0ff', path: 'M1140 486H940V405', x: 56.2, y: 43 },
-  { id: 'battery', name: 'Battery', colour: '#62d6a5', path: 'M1140 486H1535V640H1462', x: 72.5, y: 69.1 },
-  { id: 'grid', name: 'Grid', colour: '#d3b3ff', path: 'M1140 460H1672', x: 86.1, y: 42 },
+  { id: 'battery', name: 'Battery', colour: '#62d6a5', path: 'M1140 486H1535V744H1468', x: 71.5, y: 82.5 },
+  // Out to the Stobie pole, then down it to the street.
+  { id: 'grid', name: 'Grid', colour: '#d3b3ff', path: 'M1140 460H1606V902', x: 88, y: 42 },
 ];
+
+// Moving dots: one every 28 units of line, travelling 40 units a second for each kW.
+const DOT_GAP = 28;
+const UNITS_PER_KW = 40;
+function flowSeconds(kw) {
+  const speed = Math.max(8, Math.min(480, Math.abs(kw) * UNITS_PER_KW));
+  return DOT_GAP / speed;
+}
+
+// The battery stands on the ground under the inverter. Its window fills with the charge.
+const BATTERY = { x: 1386, y: 714, width: 76, height: 92, window: [1398, 728, 52, 66] };
+function batteryColour(level) {
+  if (level == null) return '#8a96a3';
+  if (level < 20) return '#ff7a6b';
+  if (level < 50) return '#ffc65c';
+  return '#62d6a5';
+}
+
+// Street along the bottom, and the pole the grid line runs to.
+function createProps(onBattery) {
+  const road = svg('rect', { x: 0, y: 906, width: PICTURE.width, height: 35 });
+  const kerb = svg('rect', { x: 0, y: 900, width: PICTURE.width, height: 7 });
+  const pole = svg('path', { d: 'M1626 902V428h14V902Z' });
+  const arm = svg('path', { d: 'M1594 440h74v9h-74Z' });
+  const caps = svg('g', {}, [1600, 1662].map((x) => svg('rect', { x: x - 4, y: 428, width: 8, height: 12, rx: 2 })));
+  const [wx, wy, ww, wt] = BATTERY.window;
+  const body = svg('rect', { x: BATTERY.x, y: BATTERY.y, width: BATTERY.width, height: BATTERY.height, rx: 9, 'stroke-width': 3 });
+  const well = svg('rect', { x: wx, y: wy, width: ww, height: wt, rx: 4 });
+  const fill = svg('rect', { x: wx, y: wy + wt, width: ww, height: 0, rx: 3 });
+  const ticks = svg('path', { d: [0.25, 0.5, 0.75].map((k) => `M${wx} ${(wy + wt * (1 - k)).toFixed(1)}h${ww}`).join(''), 'stroke-width': 2 });
+  const foot = svg('rect', { x: BATTERY.x + 6, y: BATTERY.y + BATTERY.height - 2, width: BATTERY.width - 12, height: 6, rx: 2 });
+  const battery = svg('g', { class: 'scene-battery', role: 'button', 'aria-label': 'Battery level history' }, foot, body, well, fill, ticks);
+  battery.addEventListener('click', onBattery);
+  const el = svg('g', {}, road, kerb, pole, arm, caps, battery);
+  return {
+    el,
+    update(level, n) {
+      const mix = (a, b) => mixColour(a, b, n * 0.75);
+      setAttr(road, 'fill', mix('#5c636c', '#141b26'));
+      setAttr(kerb, 'fill', mix('#d8d8d2', '#3c4553'));
+      for (const part of [pole, arm]) setAttr(part, 'fill', mix('#a3a8ad', '#3a4350'));
+      setAttr(caps, 'fill', mix('#6f7880', '#2a3240'));
+      setAttr(body, 'fill', mix('#f4f5f3', '#5b6676'));
+      setAttr(body, 'stroke', mix('#c9cdd0', '#3a4350'));
+      setAttr(foot, 'fill', mix('#9aa1a8', '#2a3240'));
+      setAttr(well, 'fill', mix('#dfe3e6', '#2a3240'));
+      setAttr(ticks, 'stroke', mix('#ffffff', '#5b6676'));
+      const part = level == null ? 0 : Math.max(0, Math.min(100, level)) / 100;
+      const height = (wt * part).toFixed(1);
+      setAttr(fill, 'y', (wy + wt - height).toFixed(1));
+      setAttr(fill, 'height', height);
+      setAttr(fill, 'fill', batteryColour(level));
+    },
+  };
+}
 
 // Power along each line in kW. Below zero runs the line backwards; null means no reading.
 function energyNow(hass, s) {
@@ -167,9 +223,10 @@ function createScene(app, settings) {
   const rain = h('div', { class: 'rain' });
   const missing = h('div', { class: 'scene-note', hidden: '' }, 'House pictures not found');
   const house = h('div', { class: 'house' }, Object.values(layers), beams.map((b) => b.el));
+  const props = settings.energy ? createProps(() => app.openHistory(behind.battery)) : null;
   if (settings.energy) {
-    house.append(svg('svg', { class: 'lines', viewBox: `0 0 ${PICTURE.width} ${PICTURE.height}`, fill: 'none', 'aria-hidden': 'true' },
-      lines.map((l) => [l.base, l.flow]).flat(), svg('circle', { cx: 1140, cy: 473, r: 20, fill: '#162231' })), ...lines.map((l) => l.label));
+    house.append(svg('svg', { class: 'lines', viewBox: `0 0 ${PICTURE.width} ${PICTURE.height}`, fill: 'none' },
+      props.el, svg('g', { 'aria-hidden': 'true' }, lines.map((l) => [l.base, l.flow]).flat(), svg('circle', { cx: 1140, cy: 473, r: 20, fill: '#162231' }))), ...lines.map((l) => l.label));
   }
   const el = h('div', { class: 'fill' }, sky, sun,
     svg('svg', { class: 'clouds', viewBox: '0 0 744 200', preserveAspectRatio: 'xMidYMin slice', 'aria-hidden': 'true' }, stars, clouds), house, rain, missing);
@@ -223,20 +280,26 @@ function createScene(app, settings) {
         }
       }
       if (settings.energy) {
-        const energy = energyLabels(moment?.flow ?? energyNow(hass, settings.energy));
+        const flow = moment?.flow ?? energyNow(hass, settings.energy);
+        const energy = energyLabels(flow);
         const s = settings.energy;
         Object.assign(behind, { solar: s.solar, house: s.load, battery: s.battery, grid: energy.grid.kw > 0 ? s.sell : s.buy });
+        props.update(flow.level, look.n);
         for (const line of lines) {
           const { kw, text } = energy[line.id];
           const moving = kw != null && Math.abs(kw) >= 0.05;
           setText(line.value, text);
           setStyle(line.base, 'opacity', moving ? 0.8 : 0.25);
           setAttr(line.flow, 'data-on', moving);
-          // Whole tenths, so small changes in power don't restart the movement.
           if (moving) {
-            setStyle(line.flow, 'animationDuration', `${(1.5 - Math.min(1, Math.abs(kw) / 9)).toFixed(1)}s`);
+            // A new speed jolts the dots a little, so only change it when the power has moved by a tenth or more.
+            const seconds = flowSeconds(kw);
+            if (!line.seconds || Math.abs(seconds / line.seconds - 1) > 0.1) {
+              line.seconds = seconds;
+              setStyle(line.flow, 'animationDuration', `${seconds.toFixed(3)}s`);
+            }
             setStyle(line.flow, 'animationDirection', kw < 0 ? 'reverse' : 'normal');
-          }
+          } else line.seconds = 0;
         }
       }
       return { ink: look.ink, night: look.n > 0.5, condition };
