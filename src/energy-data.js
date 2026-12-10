@@ -26,17 +26,26 @@ async function loadDay(hass, s, start, now) {
   return { start, end, slots };
 }
 
-// Average house use at each time of day over the last week.
-async function loadTypical(hass, s, now) {
-  const rows = (await statistics(hass, [s.load], midnight(now, -7), midnight(now), 'hour'))[s.load] || [];
+// The last week of house use: the average at each time of day, and each day's total in kWh.
+async function loadWeek(hass, s, now) {
+  const from = midnight(now, -7);
+  const rows = (await statistics(hass, [s.load], from, midnight(now), 'hour'))[s.load] || [];
   const sum = Array(288).fill(0);
   const count = Array(288).fill(0);
+  const days = Array.from({ length: 7 }, (_, i) => ({ start: midnight(from, i), kwh: 0, hours: 0 }));
   for (const row of rows) {
     if (row.mean == null) continue;
-    const first = slotOfDay(new Date(row.start).getTime());
+    const t = new Date(row.start).getTime();
+    const first = slotOfDay(t);
     for (let i = first; i < first + 12; i++) { sum[i % 288] += row.mean; count[i % 288]++; }
+    const day = days.find((d) => t >= d.start && t < midnight(d.start, 1));
+    if (day) { day.kwh += row.mean; day.hours++; }
   }
-  return rows.length ? sum.map((v, i) => (count[i] ? v / count[i] : null)) : null;
+  return {
+    typical: rows.length ? sum.map((v, i) => (count[i] ? v / count[i] : null)) : null,
+    // A day with more than a couple of hours missing has no total.
+    days: days.map((d) => ({ start: d.start, kwh: d.hours >= 22 ? d.kwh / d.hours * 24 : null })),
+  };
 }
 
 // Weather as it was, then as forecast: [{ at, condition }], oldest first.
@@ -83,6 +92,51 @@ function solarForecast(hass, ids) {
   };
 }
 
+// The forecast's solar for today up to a moment, in kWh, from its half-hour figures.
+function solarSoFar(hass, id, now) {
+  const list = hass.states[id]?.attributes.detailedForecast;
+  if (!Array.isArray(list)) return null;
+  let total = 0;
+  let any = false;
+  for (const f of list) {
+    const at = Date.parse(f.period_start);
+    if (!Number.isFinite(at) || f.pv_estimate == null || midnight(at) !== midnight(now)) continue;
+    any = true;
+    total += f.pv_estimate * Math.max(0, Math.min(30 * 60000, now - at)) / HOUR;
+  }
+  return any ? total : null;
+}
+
+// Each solar array's power through today: { id: [[time, value]] }. Arrays without
+// recorded statistics are read from the state history instead, in 5-minute steps.
+async function loadArrays(hass, arrays, start, now) {
+  const ids = [...new Set(arrays.map((a) => a.power || a.entity))];
+  const stats = await statistics(hass, ids, start, now, '5minute');
+  const out = {};
+  const rest = [];
+  for (const id of ids) {
+    const rows = (stats[id] || []).filter((r) => r.mean != null);
+    if (rows.length) out[id] = rows.map((r) => [new Date(r.start).getTime() + SLOT / 2, r.mean]);
+    else rest.push(id);
+  }
+  if (!rest.length) return out;
+  const found = await hass.callWS({ type: 'history/history_during_period', start_time: new Date(start).toISOString(), end_time: new Date(now).toISOString(), entity_ids: rest, minimal_response: true, no_attributes: true, significant_changes_only: false });
+  for (const id of rest) {
+    const unit = hass.states[id]?.attributes.unit_of_measurement;
+    const scale = unit === 'W' ? 0.001 : unit === 'MW' ? 1000 : 1;
+    const changes = (found[id] || []).map((x) => [(x.lu ?? x.lc) * 1000, Number(x.s)]);
+    const points = [];
+    let i = 0;
+    let value = null;
+    for (let t = start + SLOT / 2; t < now; t += SLOT) {
+      while (i < changes.length && changes[i][0] <= t) { value = Number.isFinite(changes[i][1]) ? changes[i][1] * scale : null; i++; }
+      points.push([t, value]);
+    }
+    out[id] = points;
+  }
+  return out;
+}
+
 // Runs the battery forward: solar covers the house, then the battery, and the rest goes to the grid.
 function project({ from, to, level, solarAt, typical, capacity, reserve, standby }) {
   const out = [];
@@ -101,15 +155,16 @@ function project({ from, to, level, solarAt, typical, capacity, reserve, standby
   return out;
 }
 
-// Wholesale price in cents for each half hour of the next 24 hours.
-function priceBars(forecasts, now) {
+// A price in cents for each half hour of the next 24 hours. `field` is the
+// forecast's price: per_kwh is what is paid, spot_per_kwh the wholesale price.
+function priceBars(forecasts, now, field = 'spot_per_kwh') {
   const half = 30 * 60000;
   const groups = new Map();
   for (const f of Array.isArray(forecasts) ? forecasts : []) {
     const at = Date.parse(f.start_time);
-    if (!(Date.parse(f.end_time) > now) || !(at < now + DAY) || f.spot_per_kwh == null) continue;
+    if (!(Date.parse(f.end_time) > now) || !(at < now + DAY) || f[field] == null) continue;
     const key = Math.floor(at / half) * half;
-    groups.set(key, [...(groups.get(key) || []), f.spot_per_kwh * 100]);
+    groups.set(key, [...(groups.get(key) || []), f[field] * 100]);
   }
   return [...groups].sort((a, b) => a[0] - b[0]).map(([at, list]) => ({ at, cents: list.reduce((a, b) => a + b, 0) / list.length }));
 }

@@ -420,41 +420,45 @@ with sync_playwright() as p:
       const S = [0, 0, 0, 0, 0, 0.01, 0.36, 0.79, 3.07, 7.43, 9.29, 10.96, 11.67, 11.11, 11.14, 8.3, 6.25, 3.53, 1.58, 0.4, 0, 0, 0, 0];
       const L = [0.34, 0.3, 0.34, 0.31, 0.32, 0.5, 0.28, 0.41, 0.57, 0.44, 0.72, 0.48, 1.61, 4.1, 2.94, 1.51, 2.39, 2.31, 1.49, 0.51, 0.48, 0.39, 0.34, 0.29];
       const B = [87, 85, 82.5, 80, 78, 75, 73, 74, 78.5, 96.4, 100, 100, 100, 100, 100, 100, 100, 99.9, 97.8, 97.9, 95, 92, 90, 88];
-      const by = { 'sensor.pv': S, 'sensor.load': L, 'sensor.soc': B, 'sensor.out': S.map((s, i) => (s < L[i] ? L[i] - s + 0.1 : 0)), 'sensor.in': S.map(() => 0), 'sensor.buy': S.map(() => 0), 'sensor.sell': S.map((s, i) => Math.max(0, s - L[i])) };
+      const by = { 'sensor.pv': S, 'sensor.load': L, 'sensor.soc': B, 'sensor.out': S.map((s, i) => (s < L[i] ? L[i] - s + 0.1 : 0)), 'sensor.in': S.map(() => 0), 'sensor.buy': S.map(() => 0), 'sensor.sell': S.map((s, i) => Math.max(0, s - L[i])), 'sensor.p1': S.map((s) => s * 0.4), 'sensor.east': S.map((s) => s * 9) };
       window.failStats = false; window.asks = [];
       const at = (n, hour = 0, min = 0) => { const t = new Date(); t.setDate(t.getDate() + n); t.setHours(hour, min, 0, 0); return t; };
       const detail = (n) => Array.from({ length: 48 }, (_, i) => ({ period_start: at(n, Math.floor(i / 2), (i % 2) * 30).toISOString(), pv_estimate: S[Math.floor(i / 2)] * 0.8 }));
-      const price = (i) => { const t = new Date(Math.floor(Date.now() / 18e5) * 18e5 + i * 18e5); return { start_time: new Date(+t + 1000).toISOString(), end_time: new Date(+t + 18e5).toISOString(), spot_per_kwh: i === 13 ? 10.052 : i > 30 ? -0.08 : 0.12 }; };
+      const price = (i) => { const t = new Date(Math.floor(Date.now() / 18e5) * 18e5 + i * 18e5); return { start_time: new Date(+t + 1000).toISOString(), end_time: new Date(+t + 18e5).toISOString(), spot_per_kwh: i === 13 ? 10.052 : i > 30 ? -0.08 : 0.12, per_kwh: i === 13 ? 10.5 : i > 30 ? 0.02 : 0.25 }; };
+      const feed = (i) => ({ ...price(i), per_kwh: i > 30 ? -0.01 : 0.05 });
       const n = (v, u, extra = {}) => st(String(v), { unit_of_measurement: u, ...extra });
       Object.assign(states, { 'sensor.pv': n(8200, 'W'), 'sensor.load': n(1.6, 'kW'), 'sensor.buy': n(0, 'kW'), 'sensor.sell': n(6.5, 'kW'), 'sensor.in': n(0, 'kW'), 'sensor.out': n(0, 'kW'), 'sensor.soc': n(96.4, '%'),
         'sensor.made': n(55.2, 'kWh'), 'sensor.f1': n(68.3, 'kWh', { detailedForecast: detail(0) }), 'sensor.f2': n(70.1, 'kWh', { detailedForecast: detail(1) }), 'sensor.f3': n(66, 'kWh'), 'sensor.f4': n(62, 'kWh'), 'sensor.f5': n(47.7, 'kWh'), 'sensor.f6': n(67, 'kWh'), 'sensor.f7': n(68, 'kWh'),
-        'sensor.east': n(36, '%'), 'sensor.west': st('unavailable'), 'sensor.cin': n(5.6, 'kWh'), 'sensor.cout': n(3.1, 'kWh'), 'sensor.margin': n(10.2, 'kWh'), 'sensor.health': n(99, '%'),
+        'sensor.east': n(36, '%'), 'sensor.p1': n(3100, 'W'), 'sensor.west': st('unavailable'), 'sensor.cin': n(5.6, 'kWh'), 'sensor.cout': n(3.1, 'kWh'), 'sensor.margin': n(10.2, 'kWh'), 'sensor.health': n(99, '%'),
         'sensor.desk': n(73, 'W'), 'sensor.fridge': n(55, 'W'), 'sensor.vac': n(0, 'W'), 'sensor.wash': st('unavailable'),
-        'sensor.spot': n(0.35, '$/kWh', { spot_per_kwh: 0.066 }), 'sensor.ahead': n(0.35, '$/kWh', { forecasts: Array.from({ length: 48 }, (_, i) => price(i)) }) });
+        'sensor.spot': n(0.35, '$/kWh', { spot_per_kwh: 0.066 }), 'sensor.ahead': n(0.35, '$/kWh', { forecasts: Array.from({ length: 48 }, (_, i) => price(i)) }), 'sensor.feed': n(0.05, '$/kWh', { forecasts: Array.from({ length: 48 }, (_, i) => feed(i)) }) });
       window.withStats = (hass) => ({ ...hass, callWS: async (m) => {
         if (m.type === 'recorder/statistics_during_period') {
           asks.push([m.period, m.start_time, m.end_time]);
           if (failStats) throw new Error('x');
           const step = m.period === 'hour' ? 36e5 : 3e5;
-          return Object.fromEntries(m.statistic_ids.map((id) => { const rows = []; for (let t = Date.parse(m.start_time); t < Date.parse(m.end_time); t += step) rows.push({ start: t, end: t + step, mean: by[id][new Date(t).getHours()] }); return [id, rows]; }));
+          return Object.fromEntries(m.statistic_ids.map((id) => { const rows = []; if (!by[id]) return [id, rows]; for (let t = Date.parse(m.start_time); t < Date.parse(m.end_time); t += step) rows.push({ start: t, end: t + step, mean: by[id][new Date(t).getHours()] }); return [id, rows]; }));
         }
         if (m.type === 'history/history_during_period') return { [m.entity_ids[0]]: [{ s: 'sunny', lu: at(-1) / 1000 }, { s: 'rainy', lu: at(0, 3) / 1000 }, { s: 'unavailable', lu: at(0, 4) / 1000 }, { s: 'cloudy', lu: at(0, 9) / 1000 }] };
         return hass.callWS(m);
       } });
       const list = (...names) => names.map(([name, entity]) => ({ name, entity }));
-      card.setConfig({ ...config, pages: { home: config.pages.home, energy: { solar_today: 'sensor.made', forecast: [1, 2, 3, 4, 5, 6, 7].map((i) => 'sensor.f' + i), arrays: list(['East', 'sensor.east'], ['West', 'sensor.west']),
+      card.setConfig({ ...config, pages: { home: config.pages.home, energy: { solar_today: 'sensor.made', forecast: [1, 2, 3, 4, 5, 6, 7].map((i) => 'sensor.f' + i), arrays: [{ name: 'East', entity: 'sensor.east', power: 'sensor.p1' }, { name: 'West', entity: 'sensor.west' }],
         battery_kwh: 20, reserve_kwh: 2, charged_today: 'sensor.cin', discharged_today: 'sensor.cout', margin: 'sensor.margin', health: 'sensor.health',
-        devices: list(['Desk', 'sensor.desk'], ['Bar fridge', 'sensor.fridge'], ['Vacuum', 'sensor.vac'], ['Washer', 'sensor.wash']), prices: { now: 'sensor.spot', forecast: 'sensor.ahead', retailer: 'Example', buy: 45, sell: 1 } } } });
+        devices: list(['Desk', 'sensor.desk'], ['Bar fridge', 'sensor.fridge'], ['Vacuum', 'sensor.vac'], ['Washer', 'sensor.wash']), prices: { now: 'sensor.spot', forecast: 'sensor.ahead', feed_in: 'sensor.feed', retailer: 'Example', buy: 45, sell: 1 } } } });
     }""")
     energy_push = lambda js="": (page.evaluate(f"push({{{js}}}); card.hass = withStats(card.hass)"), page.clock.run_for(100))
     energy_push("'sun.sun': st('above_horizon', {next_rising: new Date(2026, 11, 9, 5, 55).toISOString(), next_setting: new Date(2026, 11, 8, 20, 20).toISOString()}), 'weather.now': st('sunny', {temperature: 24})")
     page.evaluate("asks = []"); nav("Energy").click(); page.clock.run_for(300); page.wait_for_timeout(200); page.clock.run_for(300)
     en = page.locator(".energy"); enb = lambda name: en.get_by_role("button", name=name, exact=True); panel = page.locator(".en-panel")
     spill_e = "[...document.querySelector('tablet-dashboard-screen').shadowRoot.querySelectorAll('.energy .card, .energy .column, .en-panel, .en-bar, .en-row')].filter(e => e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1).map(e => e.className + ': ' + e.innerText)"
+    spill_s = "[...document.querySelector('tablet-dashboard-screen').shadowRoot.querySelectorAll('.en-sheet, .en-sheet *')].filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className.baseVal ?? e.className)"
     def shot(name):
         assert not page.evaluate(spill_e), (name, page.evaluate(spill_e)); page.screenshot(path=OUT / f"energy-{name}.png")
     assert sorted(a[0] for a in page.evaluate("asks")) == ["5minute", "5minute", "hour"]
-    has(page.locator(".en-when"), "Now, 1:02 pm"); has(en, "Solar 8.2 kW"); has(panel, "55.2 kWh"); has(panel, "68.3"); has(panel, "36%"); has(panel, "Tue")
+    has(page.locator(".en-when"), "Now, 1:02 pm"); has(en, "Solar 8.2 kW"); has(panel, "55.2 kWh"); has(panel, "8.2 kW"); has(panel, "68.3 kWh"); has(panel, "+20.0 kWh"); has(panel, "Tomorrow"); has(panel, "Good"); has(panel, "Fri"); has(panel, "East 3.1 kW")
+    assert "Prices" not in panel.inner_text() and page.locator(".en-tabs button").count() == 3
+    assert page.locator(".en-band").nth(0).get_attribute("class").split().count("first") == 1 and float(page.locator(".en-band").nth(4).evaluate("e => e.style.opacity")) < 0.7
     shot("solar")
     soc = lambda v: page.evaluate(f"states['sensor.soc'] = {{ ...states['sensor.soc'], state: '{v}' }}; card.hass = {{ ...card.hass, states: {{ ...states }} }}")
     for level in ["54.2", "31"]: soc(level); page.screenshot(path=OUT / f"energy-battery-{level}.png")
@@ -466,10 +470,16 @@ with sync_playwright() as p:
     enb("Battery level history").click(); assert opened() == past("sensor.soc")
     # Replay: the battery on the picture follows the recorded charge
     top = en.locator(".scene-battery rect").nth(10); assert abs(float(top.get_attribute("height")) - 21 * 0.82) < 0.2  # 96.4%: top section 82% washed
-    panel.locator(".en-figure").click(); assert opened() == past("sensor.made")
-    panel.locator(".en-bar", has_text="Forecast").click(); assert opened() == past("sensor.f1")
-    panel.locator(".en-day-column").nth(2).click(); assert opened() == past("sensor.f3")
-    panel.locator(".en-bar", has_text="East").click(); assert opened() == past("sensor.east")
+    panel.locator(".en-figure").nth(1).click(); assert opened() == past("sensor.made")
+    panel.locator(".en-figure").nth(0).click(); assert opened() == past("sensor.pv")
+    panel.locator(".en-progress").click(); assert opened() == past("sensor.f1")
+    panel.locator(".en-band").nth(1).click(); assert opened() == past("sensor.f3")
+    # Arrays pop-up: power now and today's chart; West has no statistics, so its state history is read
+    panel.locator(".en-more").click(); arr = page.locator(".en-sheet"); page.clock.run_for(300); page.wait_for_timeout(100); page.clock.run_for(100)
+    has(arr, "East"); has(arr, "3.1 kW"); has(arr, "Unavailable"); has(arr, "No history recorded for West"); assert arr.locator(".adv-chart path[style*='--use']").count() == 1
+    page.screenshot(path=OUT / "energy-arrays.png"); assert not page.evaluate(spill_s), page.evaluate(spill_s)
+    arr.locator(".en-array", has_text="East").click(); assert opened() == past("sensor.p1")
+    arr.get_by_text("Close").click(); assert arr.is_hidden()
     def scrub(hour): page.locator(".scrub").evaluate(f"(e) => {{ e.value = {int(hour * 12)}; e.dispatchEvent(new Event('input')); }}"); page.clock.run_for(50)
     scrub(3.5); has(page.locator(".en-when"), "3:30 am"); has(en, "Solar 0.0 kW"); has(en, "House 0.3 kW"); has(en, "Battery 80%"); assert "forecast" not in page.locator(".en-when").inner_text()
     assert en.locator(".rain").get_attribute("data-on") == "true" and en.locator(".house img").nth(2).evaluate("e => e.style.opacity") == "1"; shot("replay-night")
@@ -481,23 +491,27 @@ with sync_playwright() as p:
     assert float(top.get_attribute("height")) < 21 * 0.8, top.get_attribute("height")
     enb("Yesterday").click(); has(page.locator(".en-when"), "Yesterday, 1:"); has(en, "House 4.1 kW"); shot("yesterday")
     enb("Now").click(); has(page.locator(".en-when"), "Now,"); has(en, "House 1.6 kW")
-    enb("Battery").click(); has(panel, "96%"); has(panel, "19.3 kWh stored"); has(panel, "10.2 kWh"); has(panel, "99%"); assert page.locator(".en-ahead").count() == 1; shot("battery")
+    enb("Battery").click(); has(panel, "96%"); has(panel, "19.3 kWh stored"); has(panel, "13.1 kWh"); has(panel, "margin above reserve"); has(panel, "Battery to 8 am"); has(panel, "Lowest ahead"); has(panel, "99%")
+    assert page.locator(".en-ahead").count() == 1 and page.locator(".en-ahead .en-margin").count() == 1 and page.locator(".en-ahead path[stroke-dasharray='2 5']").count() == 4; shot("battery")
     opened(); panel.locator(".en-open").click(); assert opened() == past("sensor.soc")
-    panel.locator(".en-row", has_text="Margin").click(); assert opened() == past("sensor.margin")
-    ahead = float(page.locator(".en-ahead .en-mark").inner_html().split()[0]); assert 14 < ahead < 18, ahead
-    enb("Use").click(); has(panel, "1.6 kW"); has(panel, "23.4 kWh"); has(panel, "73 W"); has(panel, "Vacuum"); has(panel, "Not reporting"); shot("use")
-    panel.locator(".en-figure").click(); assert opened() == past("sensor.load")
-    panel.locator(".en-bar", has_text="Desk").click(); assert opened() == past("sensor.desk")
-    today_use = float([x for x in panel.inner_text().split("\n") if "kWh" in x][0].split()[0]); assert abs(today_use - 6.8) < 0.4, today_use
-    enb("Prices").click(); has(panel, "7c"); has(panel, "$10.05, 7:30 pm"); has(panel, "−8c"); has(panel, "45c"); has(panel, "From 4:30 am Wed"); shot("prices")
-    panel.locator(".en-open").click(); assert opened() == past("sensor.spot")
-    panel.locator(".en-figure").click(); assert opened() == past("sensor.spot")
+    panel.locator(".en-figure").nth(0).click(); assert opened() == past("sensor.advice")
+    solid = lambda: page.locator(".en-ahead path[stroke-dasharray='none']").first.get_attribute("d").count("L")
+    short = solid(); enb("Past 24 h").click(); assert enb("Past 24 h").get_attribute("aria-pressed") == "true" and solid() > short * 3, (short, solid()); shot("battery-past")
+    enb("Use").click(); has(panel, "1.6 kW"); has(panel, "used today"); has(panel, "Each day"); assert "Desk" not in panel.inner_text() and page.locator(".en-days .en-column").count() == 7
+    assert page.locator(".en-ahead rect").count() == 13; shot("use")
+    panel.locator(".en-figure").nth(0).click(); assert opened() == past("sensor.load")
+    today_use = float(panel.locator(".en-figure").nth(1).inner_text().split()[0]); assert abs(today_use - 6.8) < 0.4, today_use
+    has(panel.locator(".en-days"), "23")
+    enb("Prices").click(); pr = page.locator(".en-sheet"); has(pr, "35c"); has(pr, "5c"); has(pr, "2c, 4:30 am Wed"); has(pr, "Highest buy"); has(pr, "$10.50, 7:30 pm"); has(pr, "Best feed-in"); has(pr, "Example rates: buy 45c, feed-in 1c")
+    assert pr.locator(".adv-chart path[style*='--solarfill']").count() == 1
+    assert not page.evaluate(spill_s), page.evaluate(spill_s); page.screenshot(path=OUT / "energy-prices.png")
+    pr.locator(".adv-open").click(); assert opened() == past("sensor.spot"); pr.get_by_text("Close").click()
     theme.click(); theme.click(); enb("Battery").click(); page.clock.run_for(50); shot("dark"); theme.click()
     page.evaluate("failStats = true"); page.clock.run_for(290_000); page.mouse.click(300, 600); page.clock.run_for(20_000); has(page.locator(".en-note"), "History not updating")
     page.evaluate("failStats = false"); page.clock.run_for(20_000); assert page.locator(".en-note").inner_text() == ""
     # Over midnight, and back to Home when left alone
     enb("Yesterday").click(); page.clock.set_system_time("2026-12-09T00:01:00"); page.clock.run_for(61_000); has(page.locator(".en-when"), "Now, 12:0")
-    enb("Prices").click(); enb("Play day").click(); page.clock.run_for(301_000); assert title() == "Home"
+    enb("Play day").click(); enb("Prices").click(); page.clock.run_for(301_000); assert title() == "Home" and page.locator(".en-sheet").is_hidden()
     nav("Energy").click(); page.clock.run_for(100); has(page.locator(".en-when"), "Now,"); has(panel, "today so far")
     # The older settings still work: the replay needs only the Home energy settings
     page.evaluate("card.setConfig(config)"); energy_push(); nav("Energy").click(); page.clock.run_for(200); has(panel, "Not set up"); enb("Use").click(); has(panel, "house now")

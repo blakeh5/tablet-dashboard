@@ -120,17 +120,22 @@ Uses the power sensors, pictures and weather from the Home settings. **Play day*
     status: { type: power, entity: sensor.a, battery: sensor.g }
     solar_today: sensor.example_solar_today
     forecast: [sensor.forecast_today, sensor.forecast_tomorrow]   # Solcast, up to 7 days, today first
-    arrays: [{ name: East, entity: sensor.example_east }]         # each in %
+    arrays: [{ name: East, entity: sensor.example_east, power: sensor.example_mppt1_power }]   # power optional, in W or kW
     battery_kwh: 20                       # needed for the Battery tab and the forecast lines
     reserve_kwh: 2                        # the forecast stops discharging here
     standby_kw: 0.1                       # what the inverter itself uses
     charged_today: sensor.example_in
     discharged_today: sensor.example_out
-    margin: sensor.example_margin
+    margin: sensor.example_margin         # used only without the advice sensor's margin_kwh
     health: sensor.example_health
-    devices: [{ name: Fridge, entity: sensor.example_fridge_power }]
-    prices: { now: sensor.general_price, forecast: sensor.general_forecast, retailer: Example, buy: 45, sell: 1 }   # Amber sensors; rates in cents
+    prices: { now: sensor.general_price, forecast: sensor.general_forecast, feed_in: sensor.feed_in_forecast, retailer: Example, buy: 45, sell: 1 }   # Amber sensors; rates in cents
 ```
+The tabs:
+- **Solar**: power now beside today's total, today's total as a bar inside the day's forecast with a mark where the forecast says it should be by now, and how far ahead or behind that is. The next six days are shown as bands (Good over 40 kWh, Fair 20 to 40, Low under 20), tomorrow largest and later days smaller and fainter. **Arrays** opens each array's power now and a chart of today; an array with a `power` sensor shows kW, otherwise its own reading. Arrays without recorded statistics are drawn from their state history.
+- **Battery**: the margin above the reserve (the advice sensor's `margin_kwh` when there is one, else `margin`) beside the charge now. The chart shows the actual level solid and the forecast dotted (the advice sensor's `forecast` series when it has one, else the card's own), up to the advice's `takeover_at` or 8 am, with lines at 20, 40, 60 and 80%, the reserve shaded and the margin as a band above it. **Past 24 h** shows the whole last day.
+- **Use**: house power now and today's use, today hour by hour with yesterday behind it, and each of the last six days. (`devices` is no longer shown.)
+- **Prices** (a button beside the tabs): buy and feed-in prices (`per_kwh`) for the next 24 hours with the solar forecast behind them, and the retailer's flat rates.
+
 Dotted lines are a forecast: solar from the `detailedForecast` attribute, house use from the average of the last 7 days at that time, and the battery worked out from both. House use in kWh is added up from the recorded power.
 
 ### Energy advice
