@@ -428,7 +428,7 @@ with sync_playwright() as p:
       const feed = (i) => ({ ...price(i), per_kwh: i > 30 ? -0.01 : 0.05 });
       const n = (v, u, extra = {}) => st(String(v), { unit_of_measurement: u, ...extra });
       Object.assign(states, { 'sensor.pv': n(8200, 'W'), 'sensor.load': n(1.6, 'kW'), 'sensor.buy': n(0, 'kW'), 'sensor.sell': n(6.5, 'kW'), 'sensor.in': n(0, 'kW'), 'sensor.out': n(0, 'kW'), 'sensor.soc': n(96.4, '%'),
-        'sensor.made': n(55.2, 'kWh'), 'sensor.f1': n(68.3, 'kWh', { detailedForecast: detail(0) }), 'sensor.f2': n(70.1, 'kWh', { detailedForecast: detail(1) }), 'sensor.f3': n(66, 'kWh'), 'sensor.f4': n(62, 'kWh'), 'sensor.f5': n(47.7, 'kWh'), 'sensor.f6': n(67, 'kWh'), 'sensor.f7': n(68, 'kWh'),
+        'sensor.made': n(55.2, 'kWh'), 'sensor.f1': n(68.3, 'kWh', { detailedForecast: detail(0) }), 'sensor.f2': n(70.1, 'kWh', { detailedForecast: detail(1) }), 'sensor.f3': n(66, 'kWh'), 'sensor.f4': n(31, 'kWh'), 'sensor.f5': n(14.5, 'kWh'), 'sensor.f6': n(67, 'kWh'), 'sensor.f7': n(68, 'kWh'),
         'sensor.east': n(36, '%'), 'sensor.p1': n(3100, 'W'), 'sensor.west': st('unavailable'), 'sensor.cin': n(5.6, 'kWh'), 'sensor.cout': n(3.1, 'kWh'), 'sensor.margin': n(10.2, 'kWh'), 'sensor.health': n(99, '%'),
         'sensor.desk': n(73, 'W'), 'sensor.fridge': n(55, 'W'), 'sensor.vac': n(0, 'W'), 'sensor.wash': st('unavailable'),
         'sensor.spot': n(0.35, '$/kWh', { spot_per_kwh: 0.066 }), 'sensor.ahead': n(0.35, '$/kWh', { forecasts: Array.from({ length: 48 }, (_, i) => price(i)) }), 'sensor.feed': n(0.05, '$/kWh', { forecasts: Array.from({ length: 48 }, (_, i) => feed(i)) }) });
@@ -456,9 +456,11 @@ with sync_playwright() as p:
     def shot(name):
         assert not page.evaluate(spill_e), (name, page.evaluate(spill_e)); page.screenshot(path=OUT / f"energy-{name}.png")
     assert sorted(a[0] for a in page.evaluate("asks")) == ["5minute", "5minute", "hour"]
-    has(page.locator(".en-when"), "Now, 1:02 pm"); has(en, "Solar 8.2 kW"); has(panel, "55.2 kWh"); has(panel, "8.2 kW"); has(panel, "68.3 kWh"); has(panel, "+20.0 kWh"); has(panel, "Tomorrow"); has(panel, "Good"); has(panel, "Fri"); has(panel, "East 3.1 kW")
+    has(page.locator(".en-when"), "Now, 1:02 pm"); has(en, "Solar 8.2 kW"); has(panel, "55.2 kWh"); has(panel, "8.2 kW"); has(panel, "68.3 kWh"); has(panel, "+20.0 kWh"); has(panel, "Tom"); has(panel, "Fri"); has(panel, "East 3.1 kW")
     assert "Prices" not in panel.inner_text() and page.locator(".en-tabs button").count() == 3
-    assert page.locator(".en-band").nth(0).get_attribute("class").split().count("first") == 1 and float(page.locator(".en-band").nth(4).evaluate("e => e.style.opacity")) < 0.7
+    cols = page.locator(".en-fc-col"); assert cols.count() >= 6 and "Tomorrow" in cols.nth(0).get_attribute("aria-label")
+    widths = [cols.nth(i).bounding_box()["width"] for i in range(cols.count())]; assert widths[0] > widths[1] > widths[2] > widths[-1], widths
+    assert page.locator(".en-fc-bar.band-good").count() >= 3 and page.locator(".en-fc-bar.band-fair").count() == 1 and page.locator(".en-fc-bar.band-low").count() == 1 and page.locator(".en-fc-line").count() == 2
     shot("solar")
     soc = lambda v: page.evaluate(f"states['sensor.soc'] = {{ ...states['sensor.soc'], state: '{v}' }}; card.hass = {{ ...card.hass, states: {{ ...states }} }}")
     for level in ["54.2", "31"]: soc(level); page.screenshot(path=OUT / f"energy-battery-{level}.png")
@@ -473,7 +475,7 @@ with sync_playwright() as p:
     panel.locator(".en-figure").nth(1).click(); assert opened() == past("sensor.made")
     panel.locator(".en-figure").nth(0).click(); assert opened() == past("sensor.pv")
     panel.locator(".en-progress").click(); assert opened() == past("sensor.f1")
-    panel.locator(".en-band").nth(1).click(); assert opened() == past("sensor.f3")
+    panel.locator(".en-fc-col").nth(1).click(); assert opened() == past("sensor.f3")
     # Arrays pop-up: power now and today's chart; West has no statistics, so its state history is read
     panel.locator(".en-more").click(); arr = page.locator(".en-sheet"); page.clock.run_for(300); page.wait_for_timeout(100); page.clock.run_for(100)
     has(arr, "East"); has(arr, "3.1 kW"); has(arr, "Unavailable"); has(arr, "No history recorded for West"); assert arr.locator(".adv-chart path[style*='--use']").count() == 1
@@ -498,7 +500,8 @@ with sync_playwright() as p:
     solid = lambda: page.locator(".en-ahead path[stroke-dasharray='none']").first.get_attribute("d").count("L")
     short = solid(); enb("Past 24 h").click(); assert enb("Past 24 h").get_attribute("aria-pressed") == "true" and solid() > short * 3, (short, solid()); shot("battery-past")
     enb("Use").click(); has(panel, "1.6 kW"); has(panel, "used today"); has(panel, "Each day"); assert "Desk" not in panel.inner_text() and page.locator(".en-days .en-column").count() == 7
-    assert page.locator(".en-ahead rect").count() == 13; shot("use")
+    chart = page.locator(".en-use-chart"); assert chart.locator("rect").count() == 0 and chart.locator("path[d*='C']").count() == 4 and chart.locator("path[stroke-dasharray='6 5']").count() == 1
+    has(panel, "7-day average"); shot("use")
     panel.locator(".en-figure").nth(0).click(); assert opened() == past("sensor.load")
     today_use = float(panel.locator(".en-figure").nth(1).inner_text().split()[0]); assert abs(today_use - 6.8) < 0.4, today_use
     has(panel.locator(".en-days"), "23")
@@ -506,7 +509,7 @@ with sync_playwright() as p:
     assert pr.locator(".adv-chart path[style*='--solarfill']").count() == 1
     assert not page.evaluate(spill_s), page.evaluate(spill_s); page.screenshot(path=OUT / "energy-prices.png")
     pr.locator(".adv-open").click(); assert opened() == past("sensor.spot"); pr.get_by_text("Close").click()
-    theme.click(); theme.click(); enb("Battery").click(); page.clock.run_for(50); shot("dark"); theme.click()
+    theme.click(); theme.click(); enb("Battery").click(); page.clock.run_for(50); shot("dark"); enb("Solar").click(); page.clock.run_for(50); shot("dark-solar"); enb("Use").click(); page.clock.run_for(50); shot("dark-use"); theme.click()
     page.evaluate("failStats = true"); page.clock.run_for(290_000); page.mouse.click(300, 600); page.clock.run_for(20_000); has(page.locator(".en-note"), "History not updating")
     page.evaluate("failStats = false"); page.clock.run_for(20_000); assert page.locator(".en-note").inner_text() == ""
     # Over midnight, and back to Home when left alone

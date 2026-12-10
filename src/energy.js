@@ -4,7 +4,7 @@ const ENERGY_TABS = { solar: 'Solar', battery: 'Battery', use: 'Use' };
 const PANEL_W = 346; // the tab panel's inside width
 const SHEET_W = 536; // a pop-up's inside width
 const ARRAY_COLOURS = ['use', 'solar', 'bat', 'mute'];
-const BANDS = [[40, 'good', 'Good'], [20, 'fair', 'Fair'], [-Infinity, 'low', 'Low']]; // daily solar, kWh
+const BANDS = [[40, 'good', 'Over 40 kWh'], [20, 'fair', '20 to 40 kWh'], [-Infinity, 'low', 'Under 20 kWh']]; // daily solar, kWh
 
 const shortHour = (time) => { const t = new Date(time).getHours(); return `${t % 12 || 12} ${t < 12 ? 'am' : 'pm'}`; };
 const kwh = (n) => (n == null ? 'No data' : `${n.toFixed(1)} kWh`);
@@ -32,6 +32,30 @@ function chartScale({ from, to, width, height, low = 0, high, top = 8 }) {
     return d;
   };
   return { x, y, path };
+}
+
+// A smooth line through [[x, y]] points (null breaks it), using monotone curves so it never overshoots.
+// With `base`, the shape is closed down to that y, for a filled area.
+function smoothPath(points, base) {
+  const runs = [];
+  let run = [];
+  for (const p of points) { if (p) run.push(p); else if (run.length) { runs.push(run); run = []; } }
+  if (run.length) runs.push(run);
+  let d = '';
+  for (const r of runs) {
+    if (r.length < 2) continue;
+    const n = r.length;
+    const slope = r.slice(1).map((p, i) => (p[1] - r[i][1]) / (p[0] - r[i][0]));
+    const m = r.map((_p, i) => (i === 0 ? slope[0] : i === n - 1 ? slope[n - 2] : slope[i - 1] * slope[i] <= 0 ? 0 : (slope[i - 1] + slope[i]) / 2));
+    let part = `M${r[0][0].toFixed(1)} ${r[0][1].toFixed(1)}`;
+    for (let i = 0; i < n - 1; i++) {
+      const dx = (r[i + 1][0] - r[i][0]) / 3;
+      part += `C${(r[i][0] + dx).toFixed(1)} ${(r[i][1] + m[i] * dx).toFixed(1)} ${(r[i + 1][0] - dx).toFixed(1)} ${(r[i + 1][1] - m[i + 1] * dx).toFixed(1)} ${r[i + 1][0].toFixed(1)} ${r[i + 1][1].toFixed(1)}`;
+    }
+    if (base != null) part += `L${r[n - 1][0].toFixed(1)} ${base}L${r[0][0].toFixed(1)} ${base}Z`;
+    d += part;
+  }
+  return d;
 }
 
 // Hour labels every `every` hours, kept clear of the edges.
@@ -255,16 +279,22 @@ function energyPage(app, page, settings) {
             gap == null ? null : h('div', { class: 'en-row' }, h('span', { class: 'mute' }, 'Against forecast so far'), h('b', { class: gap < -0.05 ? 'en-behind' : '' }, `${signed(gap)} kWh`))));
         }
         if (days.length) {
-          // Bands, not exact figures: tomorrow largest, later days smaller and fainter as they are less certain.
-          const band = (d, i) => {
-            const [, cls, word] = d.value == null ? [0, 'none', '–'] : bandOf(d.value);
-            const el = historyTap(app, d.id, { class: `en-band band-${cls}${i === 0 ? ' first' : ''}`, 'aria-label': `${d.day}: ${word}${d.value == null ? '' : `, ${Math.round(d.value)} kWh`}. Forecast history` },
-              h('span', { class: 'en-band-day' }, d.day), h('b', {}, word), h('span', { class: 'en-band-kwh' }, d.value == null ? '' : `${Math.round(d.value)} kWh`));
-            if (i > 0) el.style.opacity = String(Math.max(0.45, 1 - i * 0.12));
-            return el;
-          };
-          out.push(h('h2', {}, 'Solar forecast'), h('div', { class: 'en-bands' }, band(days[0], 0), h('div', { class: 'en-later' }, days.slice(1).map((d, i) => band(d, i + 1)))),
-            h('p', { class: 'en-band-key mute' }, 'Good over 40 kWh, Fair 20 to 40, Low under 20'));
+          // Bars: tomorrow widest, narrowing further out as the forecast is less certain. Colour by band.
+          const H = 140;
+          const top = Math.max(50, ...days.map((d) => d.value ?? 0)) * 1.05;
+          const widths = [3, 2.4, 1.9, 1.5, 1.2, 1, 0.85];
+          const sizes = [20, 18, 16, 15, 14, 13, 13];
+          const lines = [20, 40].map((kwhAt) => { const el = h('i', { class: 'en-fc-line', 'aria-hidden': 'true' }); el.style.bottom = `${(30 + kwhAt / top * H).toFixed(1)}px`; return el; });
+          out.push(h('h2', {}, 'Solar forecast'), h('div', { class: 'en-fc' }, ...lines, days.map((d, i) => {
+            const [, cls, word] = d.value == null ? [0, 'none', 'No forecast'] : bandOf(d.value);
+            const bar = h('span', { class: `en-fc-bar band-${cls}`, 'aria-hidden': 'true' });
+            bar.style.height = `${d.value == null ? 0 : Math.max(3, d.value / top * H).toFixed(1)}px`;
+            const label = h('span', { class: 'en-fc-day' }, i === 0 ? 'Tom' : d.day);
+            label.style.fontSize = `${sizes[i] ?? 15}px`;
+            const col = historyTap(app, d.id, { class: 'en-fc-col', 'aria-label': `${i === 0 ? 'Tomorrow' : d.day}: ${word}${d.value == null ? '' : `, ${Math.round(d.value)} kWh`}. Forecast history` }, bar, label);
+            col.style.flexGrow = String(widths[i] ?? 1);
+            return col;
+          })), h('p', { class: 'en-band-key mute' }, 'Lines at 20 and 40 kWh'));
         }
         if (arrays.length) {
           out.push(h('button', { type: 'button', class: 'en-more', onclick: () => openSheet('arrays') },
@@ -350,44 +380,47 @@ function energyPage(app, page, settings) {
       read() {
         const { hass } = app;
         const now = Date.now();
-        const hourly = (day) => (day ? Array.from({ length: 24 }, (_, hr) => {
-          const known = day.slots.slice(hr * 12, hr * 12 + 12).map((r) => r?.load).filter((v) => v != null);
-          return known.length >= 6 ? Math.round(known.reduce((a, b) => a + b, 0) / known.length * 100) / 100 : null;
-        }) : []);
+        // Half-hour averages in kW (48 a day); a half hour needs most of its readings.
+        const halves = (values) => Array.from({ length: 48 }, (_, i) => {
+          const known = values.slice(i * 6, i * 6 + 6).filter((v) => v != null);
+          return known.length >= 3 ? Math.round(known.reduce((a, b) => a + b, 0) / known.length * 100) / 100 : null;
+        });
+        const loads = (day) => (day ? halves(day.slots.map((r) => r?.load)) : []);
         return {
           load: round1(kilowatts(hass, source.load)), why: missing(source.load), waiting: !today && !failed,
-          today: today && round1(energyOf(today, 'load', now)), hours: hourly(today), before: hourly(yesterday),
+          today: today && round1(energyOf(today, 'load', now)), halves: loads(today), before: loads(yesterday), usual: week?.typical ? halves(week.typical) : [],
           days: (week?.days || []).map((d) => ({ day: DAYS[new Date(d.start).getDay()], kwh: round1(d.kwh) })),
         };
       },
-      draw({ load, why, waiting, today: made, hours, before, days }) {
+      draw({ load, why, waiting, today: made, halves: todayHalves, before, usual, days }) {
         const out = [h('div', { class: 'en-pair' },
           figure(app, source.load, load == null ? why : kw(load), 'house now'),
           figure(app, source.load, waiting ? '–' : kwh(made), 'used today'))];
-        // Today's use hour by hour, with yesterday as a faint line behind it.
+        // Today's use as a smooth curve, with yesterday faint behind it and the last week's average dashed.
         const H = 130;
-        const most = Math.max(1, ...hours, ...before.filter((v) => v != null));
-        const step = PANEL_W / 24;
+        const most = Math.max(1, ...[...todayHalves, ...before, ...usual].filter((v) => v != null));
+        const step = PANEL_W / 48;
         const y = (v) => H - v / most * (H - 8);
+        const pts = (list) => list.map((v, i) => (v == null ? null : [(i + 0.5) * step, y(v)]));
         const parts = [];
-        for (let kwStep = 1; kwStep < most; kwStep += most > 5 ? 2 : 1) {
+        for (let kwStep = 1; y(kwStep) > 18; kwStep += most > 5 ? 2 : 1) {
           parts.push(svg('path', { d: `M0 ${y(kwStep).toFixed(1)}H${PANEL_W}`, style: 'stroke:var(--line)' }));
           parts.push(svg('text', { x: 2, y: (y(kwStep) - 4).toFixed(1), class: 'en-axis en-scale' }, `${kwStep} kW`));
         }
-        hours.forEach((v, i) => { if (v != null) parts.push(svg('rect', { x: (i * step + 1).toFixed(1), y: y(v).toFixed(1), width: (step - 2).toFixed(1), height: Math.max(1.5, H - y(v)).toFixed(1), rx: 2, style: 'fill:var(--use)' })); });
-        let back = '';
-        let pen = false;
-        before.forEach((v, i) => {
-          if (v == null) { pen = false; return; }
-          back += `${pen ? 'L' : 'M'}${(i * step).toFixed(1)} ${y(v).toFixed(1)}H${((i + 1) * step).toFixed(1)}`;
-          pen = true;
-        });
-        if (back) parts.push(svg('path', { d: back, fill: 'none', 'stroke-width': 2, style: 'stroke:var(--mute);opacity:.7' }));
+        const back = smoothPath(pts(before));
+        if (back) parts.push(svg('path', { d: back, fill: 'none', 'stroke-width': 1.5, style: 'stroke:var(--mute);opacity:.3' }));
+        const usualLine = smoothPath(pts(usual));
+        if (usualLine) parts.push(svg('path', { d: usualLine, fill: 'none', 'stroke-width': 2, 'stroke-dasharray': '6 5', style: 'stroke:var(--ink);opacity:.55' }));
+        const todayLine = smoothPath(pts(todayHalves));
+        if (todayLine) {
+          parts.push(svg('path', { d: smoothPath(pts(todayHalves), H), style: 'fill:var(--use);opacity:.2' }));
+          parts.push(svg('path', { d: todayLine, fill: 'none', 'stroke-width': 3, 'stroke-linejoin': 'round', 'stroke-linecap': 'round', style: 'stroke:var(--use)' }));
+        }
         parts.push(svg('path', { d: `M0 ${H}H${PANEL_W}`, style: 'stroke:var(--line)' }));
-        for (const hr of [0, 6, 12, 18]) parts.push(svg('text', { x: (hr * step).toFixed(1), y: H + 21, class: 'en-axis', 'text-anchor': hr ? 'middle' : 'start' }, shortHour(new Date(2000, 0, 1, hr))));
-        out.push(h('h2', {}, 'Today, by the hour'),
-          historyTap(app, source.load, { class: 'en-open', 'aria-label': 'House use today by the hour. House use history' }, svg('svg', { class: 'en-ahead', viewBox: `0 0 ${PANEL_W} ${H + 28}`, role: 'img', 'aria-label': 'House use today by the hour' }, parts)),
-          h('div', { class: 'adv-keys' }, keyItem('k-use', null, 'Today'), keyItem('k-before', null, 'Yesterday')));
+        for (const hr of [0, 6, 12, 18]) parts.push(svg('text', { x: (hr * 2 * step).toFixed(1), y: H + 21, class: 'en-axis', 'text-anchor': hr ? 'middle' : 'start' }, shortHour(new Date(2000, 0, 1, hr))));
+        out.push(h('h2', {}, 'Today'),
+          historyTap(app, source.load, { class: 'en-open', 'aria-label': 'House use through today, with yesterday and the last week\'s average. House use history' }, svg('svg', { class: 'en-ahead en-use-chart', viewBox: `0 0 ${PANEL_W} ${H + 28}`, role: 'img', 'aria-label': 'House use through today' }, parts)),
+          h('div', { class: 'adv-keys' }, keyItem('k-use', null, 'Today'), keyItem('k-avg', null, '7-day average'), keyItem('k-before', null, 'Yesterday')));
         // The last week's daily totals, and today so far.
         const list = [...days.slice(-6), { day: 'Today', kwh: made, today: true }];
         const top = Math.max(1, ...list.map((d) => d.kwh ?? 0));
