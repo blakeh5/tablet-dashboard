@@ -340,7 +340,7 @@ function createScene(app, settings) {
           } else line.seconds = 0;
         }
       }
-      return { ink: look.ink, night: look.n > 0.5, condition };
+      return { ink: look.ink, night: look.n > 0.5, n: look.n, condition };
     },
   };
 }

@@ -33,70 +33,50 @@ const degrees = (n) => (n == null ? '–' : `${n.toFixed(1)}°`);
 
 // ---- House
 
-// "Today 29°", "Tomorrow 24°", or the first very hot day of the week ahead.
-function outlookText(forecast, hot, now = new Date()) {
+// Today's and tomorrow's lows and highs from a daily forecast.
+function weatherDays(forecast, now = new Date()) {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const days = (forecast || []).map((f) => {
+  const days = [];
+  for (const f of forecast || []) {
     const date = new Date(f.datetime);
-    return { away: Math.round((new Date(date.getFullYear(), date.getMonth(), date.getDate()) - today) / DAY), weekday: date.getDay(), max: f.temperature };
-  }).filter((d) => d.max != null && d.away < 7 && (d.away > 0 || (d.away === 0 && now.getHours() < 16)));
-  const pick = days.find((d) => d.max >= hot) || days[0];
-  if (!pick) return '';
-  return `${pick.away === 0 ? 'Today' : pick.away === 1 ? 'Tomorrow' : LONG_DAYS[pick.weekday]} ${Math.round(pick.max)}°`;
+    const away = Math.round((new Date(date.getFullYear(), date.getMonth(), date.getDate()) - today) / DAY);
+    if ((away === 0 || away === 1) && !days[away] && f.temperature != null) {
+      days[away] = { name: away ? 'Tomorrow' : 'Today', high: f.temperature, low: f.templow ?? null, condition: f.condition };
+    }
+  }
+  return days.filter(Boolean);
 }
 
-const ROOM_TINTS = [[21, '#a9cdf5'], [21.7, '#bcdff3'], [23, '#cdebe4'], [26, '#ffd9a0'], [Infinity, '#ffb58a']];
-
-function roomButton(app, room, aircon) {
-  const temp = h('span', { class: 'room-temp' });
-  const air = h('span', { class: 'room-air' });
-  const el = h('button', { class: 'room', type: 'button', onclick: () => app.open('aircon') }, h('span', { class: 'room-name' }, room.name), h('span', { class: 'room-line' }, temp, air));
-  holdHistory(el, room.temperature);
-  return {
-    el,
-    update() {
-      const { hass } = app;
-      const t = room.temperature ? numberOf(hass, room.temperature) : null;
-      setText(temp, t == null ? '' : degrees(t));
-      setStyle(el, 'background', t == null ? 'var(--none)' : ROOM_TINTS.find(([below]) => t < below)[1]);
-      setStyle(el, 'color', t == null ? 'var(--ink)' : '#162231');
-      // No air moves when the system or the zone is off, wherever the damper sits.
-      const off = [aircon, room.zone].some((id) => id && hass.states[id]?.state === 'off');
-      const lost = [aircon, room.zone, room.damper].some((id) => id && problem(hass, id));
-      const open = room.damper ? hass.states[room.damper]?.attributes.current_position : null;
-      setText(air, lost ? '–' : off || open === 0 ? 'Off' : open == null ? '' : `${open}%`);
-    },
-  };
+// A low-to-high bar on a fixed 5 to 45 degree scale, so the two days compare at a glance.
+const BAR_LOW = 5;
+const BAR_HIGH = 45;
+function rangeBar(low, high, hot) {
+  const x = (t) => (Math.max(BAR_LOW, Math.min(BAR_HIGH, t)) - BAR_LOW) / (BAR_HIGH - BAR_LOW) * 92 + 4;
+  const from = x(low ?? high);
+  return svg('svg', { class: 'wx-bar', viewBox: '0 0 100 12', 'aria-hidden': 'true' },
+    svg('rect', { x: 0, y: 3, width: 100, height: 6, rx: 3, class: 'wx-track' }),
+    svg('rect', { x: from - 4, y: 0, width: Math.max(8, x(high) - from + 8), height: 12, rx: 6, fill: high >= hot ? '#ef7b3a' : '#7cc0ff' }));
 }
 
-function housePanel(app, settings) {
+// The weather's own page once there is one; until then Home Assistant's weather window.
+function openWeather(app, settings) {
+  if (PAGES.some((p) => p.id === 'weather' && p.build)) app.open('weather');
+  else app.openHistory(settings.weather, 'info');
+}
+
+function housePanel(app, settings, ...extra) {
   const scene = createScene(app, settings);
+  const ground = h('div', { class: 'ground' });
+  scene.el.insertBefore(ground, scene.house);
   const clock = h('h1', { class: 'clock' });
   const date = h('div', {});
-  // The weather's own window, as its history only lists conditions.
-  const weather = h('button', { class: 'weather-now fig', type: 'button', onclick: () => app.openHistory(settings.weather, 'info') });
-  const outlook = h('div', {});
   const left = h('div', { class: 'scene-text left' }, clock, date);
   const advice = app.config.advice ? adviceLine(app, { cls: 'adv-pill' }) : null;
-  const right = h('div', { class: 'scene-text right' }, weather, outlook);
-  const rooms = { up: [], down: [] };
-  for (const floor of ['up', 'down']) rooms[floor] = (settings.rooms?.[floor] || []).map((r) => roomButton(app, r, settings.aircon?.entity));
-  const hasRooms = rooms.up.length + rooms.down.length > 0;
-
+  const now = h('div', { class: 'wx-now' });
+  const days = h('div', { class: 'wx-days' });
+  const weather = h('button', { class: 'weather-block', type: 'button', 'aria-label': 'Weather', onclick: () => openWeather(app, settings) }, now, days);
+  if (!settings.weather) weather.hidden = true;
   const outside = h('button', { class: 'cover', type: 'button', 'aria-label': 'Open Energy', onclick: () => app.open('energy') });
-  const roomSky = h('div', { class: 'fill' });
-  const inside = h('div', { class: 'fill', hidden: '' }, roomSky,
-    h('div', { class: 'rooms' }, svg('svg', { viewBox: '0 0 612 46', 'aria-hidden': 'true' }, svg('path', { d: 'M0 30 410 4 612 30V46H0Z', fill: '#1d2735' })),
-      h('div', { class: 'floors' }, ['up', 'down'].filter((f) => rooms[f].length).map((f) => h('div', { class: 'floor' }, rooms[f].map((r) => r.el))))));
-  const tabs = { out: h('button', { type: 'button', onclick: () => view('out') }, 'Energy'), in: h('button', { type: 'button', onclick: () => view('in') }, 'Rooms') };
-  let showing = 'out';
-  function view(id) {
-    showing = id;
-    scene.el.hidden = outside.hidden = id !== 'out';
-    inside.hidden = id !== 'in';
-    for (const [key, tab] of Object.entries(tabs)) setAttr(tab, 'aria-pressed', key === id);
-    if (app.hass) update();
-  }
 
   let forecast = null;
   const outlookPoll = poller(app, async () => {
@@ -107,31 +87,127 @@ function housePanel(app, settings) {
     return true;
   }, 30 * 60000);
 
+  let drawnDays = '';
   function update() {
-    const now = new Date();
+    const time = new Date();
     const look = scene.update();
-    setText(clock, formatTime(now).slice(0, -3));
-    setText(date, `${LONG_DAYS[now.getDay()]} ${now.getDate()} ${MONTHS[now.getMonth()]}`);
+    setText(clock, formatTime(time).slice(0, -3));
+    setText(date, `${LONG_DAYS[time.getDay()]} ${time.getDate()} ${MONTHS[time.getMonth()]}`);
     setStyle(left, 'color', look.ink);
-    setStyle(right, 'color', look.ink);
+    setStyle(ground, 'background', mixColour('#8c9a43', '#1b2618', look.n * 0.85));
     const degreesNow = app.hass.states[settings.weather]?.attributes.temperature;
     const words = look.night && look.condition === 'sunny' ? 'clear' : WEATHER[look.condition]?.[1] || '';
-    setText(weather, `${degreesNow == null ? '' : `${Math.round(degreesNow)}° `}${words}`);
-    setText(outlook, outlookText(forecast, settings.hot_day ?? 35, now));
-    advice?.update();
-    if (showing === 'in') {
-      setStyle(roomSky, 'background', scene.sky.style.background);
-      for (const r of [...rooms.up, ...rooms.down]) r.update();
+    now.replaceChildren(h('b', {}, degreesNow == null ? '–' : `${Math.round(degreesNow)}°`), ` ${words}`);
+    const list = weatherDays(forecast, time);
+    const key = JSON.stringify(list);
+    if (key !== drawnDays) {
+      drawnDays = key;
+      const hot = settings.hot_day ?? 35;
+      days.replaceChildren(...list.map((d) => h('div', { class: 'wx-day' }, h('span', {}, d.name), rangeBar(d.low, d.high, hot),
+        h('span', { class: 'wx-range' }, d.low == null ? `${Math.round(d.high)}°` : `${Math.round(d.low)}–${Math.round(d.high)}°`))));
     }
+    advice?.update();
   }
-  view('out');
   return {
-    el: h('section', { class: 'scene', 'aria-label': 'House' }, scene.el, outside, inside, left, right, advice?.el, hasRooms ? h('div', { class: 'tabs' }, Object.values(tabs)) : null),
+    el: h('section', { class: 'scene compact', 'aria-label': 'House' }, scene.el, outside, left, advice?.el, weather, ...extra),
     update,
     show() { scene.show(); outlookPoll.start(); },
     hide() { scene.hide(); outlookPoll.stop(); },
-    idle() { view('out'); },
   };
+}
+
+// ---- Inside
+
+function insideCard(app, settings) {
+  const rooms = settings.rooms || {};
+  const options = { aircon: settings.aircon?.entity, comfort: settings.comfort ?? 23 };
+  const floors = ['down', 'up'].filter((f) => rooms[f]?.length)
+    .map((f) => createFloorPlan(app, f === 'up' ? 'Upstairs' : 'Downstairs', rooms[f], settings.plans?.[f], options));
+  if (!floors.length) return unsetCard(app, 'aircon', 'Inside', 'inside');
+  const card = linkCard(app, 'aircon', 'Inside', 'inside', h('div', { class: 'plans' }, floors.map((f) => f.el)));
+  const key = (cls, text) => h('span', { class: `key ${cls}` }, h('i', {}), text);
+  card.note.replaceChildren(key('cool', 'Cooler'), key('comfy', 'On target'), key('warm', 'Warmer'), key('lit', 'Light on'));
+  return {
+    el: card.el,
+    update() { floors.forEach((f) => f.update()); },
+    show() { floors.forEach((f) => f.show()); },
+    hide() { floors.forEach((f) => f.hide()); },
+  };
+}
+
+// ---- Notices and people
+
+// A notice shows while its switch is on. One tap asks, a second clears it, and Undo stays for 10 seconds.
+const ASK_MS = 4000;
+const UNDO_MS = 10000;
+function noticesRow(app, notices) {
+  const el = h('div', { class: 'notices' });
+  const asking = new Map(); // entity -> 'ask' or 'undo'
+  const timers = new Map();
+  const later = (id, ms) => { clearTimeout(timers.get(id)); timers.set(id, setTimeout(() => { asking.delete(id); draw(); }, ms)); };
+  const turn = (n, on) => runFor(app, n.name, [{ action: `homeassistant.turn_${on ? 'on' : 'off'}`, target: { entity_id: n.entity } }]);
+  async function press(n) {
+    const now = asking.get(n.entity);
+    if (!now) { asking.set(n.entity, 'ask'); later(n.entity, ASK_MS); }
+    else if (now === 'ask') { asking.set(n.entity, 'undo'); later(n.entity, UNDO_MS); turn(n, false); }
+    else { clearTimeout(timers.get(n.entity)); asking.delete(n.entity); turn(n, true); }
+    draw();
+  }
+  const chips = notices.map((n) => {
+    const chip = h('button', { class: 'notice-chip', type: 'button', onclick: () => press(n) });
+    holdHistory(chip, n.entity);
+    return { n, chip };
+  });
+  let drawn = '';
+  function draw() {
+    const { hass } = app;
+    const shown = chips.filter(({ n }) => asking.get(n.entity) === 'undo' || hass.states[n.entity]?.state === 'on');
+    const key = JSON.stringify(shown.map(({ n }) => [n.entity, asking.get(n.entity) || '']));
+    if (key === drawn) return;
+    drawn = key;
+    for (const { n, chip } of shown) {
+      const mode = asking.get(n.entity) || '';
+      setAttr(chip, 'data-mode', mode);
+      setStyle(chip, 'background', mode === 'undo' ? '' : n.colour || '#ffffff');
+      setText(chip, mode === 'ask' ? `Clear ${n.name.toLowerCase()}?` : mode === 'undo' ? `${n.name} cleared. Undo` : n.name);
+    }
+    el.replaceChildren(...shown.map(({ chip }) => chip));
+    el.hidden = !shown.length;
+  }
+  el.hidden = true;
+  return { el, update: draw, hide() { timers.forEach((t) => clearTimeout(t)); timers.clear(); asking.clear(); } };
+}
+
+function peopleRow(app, where) {
+  const colours = app.config.people || {};
+  const people = Object.entries(where || {}).map(([name, id]) => {
+    const picture = h('img', { alt: '', hidden: '' });
+    picture.addEventListener('error', () => { picture.hidden = true; });
+    const face = h('span', { class: 'face' }, h('span', {}, name.charAt(0)), picture);
+    face.style.background = colours[name] || '#d5dee7';
+    const place = h('span', { class: 'place' });
+    const el = h('button', { class: 'person', type: 'button', 'aria-label': `${name}, where`, onclick: () => app.openHistory(id, 'info') }, face, h('b', {}, name), place);
+    return {
+      el,
+      update() {
+        const { hass } = app;
+        // The same words as the Calendar page: Home, a zone's name, or Out.
+        const spot = whereabouts(hass, id) || '–';
+        setText(place, spot);
+        setAttr(el, 'data-home', spot === 'Home');
+        const art = hass.states[id]?.attributes.entity_picture;
+        const url = art ? hass.hassUrl(art) : '';
+        if (picture.dataset.url !== url) {
+          picture.dataset.url = url;
+          picture.hidden = !url;
+          if (url) picture.src = url; else picture.removeAttribute('src');
+        }
+      },
+    };
+  });
+  const el = h('div', { class: 'people' }, people.map((p) => p.el));
+  el.hidden = !people.length;
+  return { el, update() { people.forEach((p) => p.update()); } };
 }
 
 // ---- Air con
@@ -168,7 +244,7 @@ function airconCard(app, settings) {
   const power = pushButton({ class: 'quick' }, () => change({ action: ac().state === 'off' ? 'climate.turn_on' : 'climate.turn_off', target }));
   holdHistory(pause, s.smart?.enabled);
   holdHistory(power, s.entity);
-  const card = linkCard(app, 'aircon', 'Air con', 'half',
+  const card = linkCard(app, 'aircon', 'Air con', 'half ac',
     h('div', { class: 'ac-temp' }, temp, cooler, goal, warmer), h('div', { class: 'ac-floors' }, floors.map((f) => f.el), mode), h('div', { class: 'pair' }, s.smart ? pause : null, power));
 
   function update() {
@@ -187,7 +263,9 @@ function airconCard(app, settings) {
       setText(f.el, `${f.name} ${degrees(values.length ? values.reduce((a, b) => a + b, 0) / values.length : null)}`);
     }
     const until = s.smart && smartOn() ? pausedUntil() : null;
-    setText(card.note, bad || (!s.smart ? '' : !smartOn() ? 'Smart AC off' : until ? `Paused until ${formatTime(until)}` : 'Smart AC on'));
+    setText(card.note, bad || (!s.smart ? '' : !smartOn() ? 'Smart AC off' : until ? `Paused until ${formatTime(until)}` : 'Smart AC in control'));
+    // A coloured box round the card while Smart AC is in charge, so a change here is a choice.
+    setAttr(card.el, 'data-smart', bad || !s.smart ? '' : !smartOn() ? 'off' : until ? 'paused' : 'on');
     setText(pause, until ? 'Resume' : 'Pause');
     setAttr(pause, 'aria-pressed', Boolean(until));
     setAttr(pause, 'aria-disabled', !s.smart || !smartOn() || !app.connected);
@@ -330,12 +408,13 @@ function upcoming(events, now = new Date()) {
   }).filter((e) => e.end > now).sort((a, b) => a.start - b.start);
 }
 
-function calendarCard(app, settings) {
+// `extras` sit between the heading and the events (Home's notices and people).
+function calendarCard(app, settings, extras = []) {
   const id = settings.calendar;
   if (!id) return unsetCard(app, 'calendar', 'Calendar', 'calendar');
   const people = app.config.people || {};
   const list = h('div', { class: 'events' });
-  const card = linkCard(app, 'calendar', 'Calendar', 'calendar', list);
+  const card = linkCard(app, 'calendar', 'Calendar', 'calendar', ...extras, list);
   let events = null;
   let failed = false;
   let drawn = '';
@@ -369,10 +448,24 @@ function calendarCard(app, settings) {
     seen = stamp ?? null;
     const next = upcoming(events).slice(0, 6);
     const key = JSON.stringify([events === null, failed, next.map((e) => [e.day, e.time, e.summary])]);
-    if (key === drawn) return;
-    drawn = key;
-    setText(card.note, failed ? (events ? 'Not updating' : UNAVAILABLE) : '');
-    list.replaceChildren(...(next.length ? next.map(row) : [h('p', { class: 'mute' }, events ? 'No events in the next 4 weeks' : failed ? '' : 'Loading')]));
+    if (key !== drawn) {
+      drawn = key;
+      setText(card.note, failed ? (events ? 'Not updating' : UNAVAILABLE) : '');
+      list.replaceChildren(...(next.length ? next.map(row) : [h('p', { class: 'mute' }, events ? 'No events in the next 4 weeks' : failed ? '' : 'Loading')]));
+      room = -1;
+    }
+    fit();
+  }
+
+  // Only whole events show: any that would be cut off at the bottom are left out.
+  let room = -1;
+  function fit() {
+    const height = list.clientHeight;
+    if (height === room || !height) return;
+    room = height;
+    const rows = [...list.children];
+    rows.forEach((r) => { r.hidden = false; });
+    for (const r of rows) r.hidden = r.offsetTop + r.offsetHeight > height + 1;
   }
   return { el: card.el, update, show() { poll.start(); }, hide() { poll.stop(); } };
 }
@@ -460,21 +553,25 @@ function doorCard(app, settings) {
 
 // ---- Page
 
+// Home is the summary of the whole house; each part opens its own page for more.
 function homePage(app, page, settings) {
-  const house = housePanel(app, settings);
+  const music = musicCard(app, settings);
+  const house = housePanel(app, settings, music.el);
+  const inside = insideCard(app, settings);
   const aircon = airconCard(app, settings);
   const lights = lightsCard(app, settings);
-  const music = musicCard(app, settings);
-  const calendar = calendarCard(app, settings);
+  const notices = noticesRow(app, settings.notices || []);
+  const people = peopleRow(app, settings.where || app.config.pages.calendar?.where);
+  const calendar = calendarCard(app, settings, [notices.el, people.el]);
   const door = doorCard(app, settings);
-  const parts = [house, aircon, lights, music, calendar, door];
+  // Notices and people come first, so the calendar can then see how much room is left for events.
+  const parts = [house, music, inside, aircon, lights, notices, people, calendar, door];
   return {
     el: h('section', { class: 'home', 'aria-label': page.name },
-      h('div', { class: 'column' }, house.el, h('div', { class: 'halves' }, aircon.el, lights.el), music.el),
-      h('div', { class: 'column' }, calendar.el, door.el)),
+      h('div', { class: 'column' }, door.el, calendar.el),
+      h('div', { class: 'column' }, house.el, inside.el, h('div', { class: 'halves' }, aircon.el, lights.el))),
     update() { for (const p of parts) p.update(); },
     show() { for (const p of parts) p.show?.(); },
     hide() { for (const p of parts) p.hide?.(); },
-    idle() { house.idle(); },
   };
 }

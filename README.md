@@ -15,9 +15,9 @@ The card covers the Home Assistant menu. To get back to it, hold the Auto/Light/
 Home Assistant's own history window, by one rule on every page:
 
 - **Tap** a figure or a chart: energy labels on the house, the air con temperature and target, the figures, charts and chart key on Energy, and a person's name on Calendar (with `where`).
-- **Hold** anything whose tap already does something else, then let go: lights, front light buttons, rooms, air con buttons, the alarm, and a side button that shows a reading.
+- **Hold** anything whose tap already does something else, then let go: lights, front light buttons, rooms, notices, air con buttons, the alarm, and a side button that shows a reading.
 
-The temperature outside opens the weather window instead. Counts, averages and the pillars switch stand for several devices, so they have no history of their own. Sensors open with their chart and a close button. Other devices open on the history view, where the back arrow leads to Home Assistant's normal controls for that device. It closes with the idle return.
+The weather on Home opens Home Assistant's weather window instead. Counts, averages and the pillars switch stand for several devices, so they have no history of their own. Sensors open with their chart and a close button. Other devices open on the history view, where the back arrow leads to Home Assistant's normal controls for that device. It closes with the idle return.
 
 ## Settings
 ```yaml
@@ -71,7 +71,7 @@ Every part is optional. A part without settings says "Not set up".
   home:
     weather: weather.example_hourly       # the sky, rain and current temperature
     forecast: weather.example             # daily forecast
-    hot_day: 35                           # name the first day this hot, instead of the next day
+    hot_day: 35                           # today's and tomorrow's bars turn orange at this high
     pictures:                             # 1672 x 941 with a see-through sky; or a /local/ address
       day: media-source://media_source/local/house-day.webp
       night: media-source://media_source/local/house-night.webp
@@ -79,8 +79,15 @@ Every part is optional. A part without settings says "Not set up".
     energy: { solar: sensor.a, load: sensor.b, buy: sensor.c, sell: sensor.d, charge: sensor.e, discharge: sensor.f, battery: sensor.g }
     front_lights: { left_up: light.a, left_down: light.b, right_up: light.c, right_down: light.d, strip: light.e, plants: switch.f }
     rooms:                                # also used for the Up and Down averages
-      up: [{ name: Bedroom, temperature: sensor.h, zone: climate.i, damper: cover.j }]
+      up: [{ name: Bedroom, temperature: sensor.h, zone: climate.i, damper: cover.j, lights: [light.m], plan: [40, 55, 35, 40] }]
       down: [{ name: Living, temperature: sensor.k }]
+    plans:                                # a floor plan picture behind each floor's rooms
+      up: { picture: media-source://media_source/local/plan-up.png, view: [25, 15, 50, 65] }
+      down: { picture: media-source://media_source/local/plan-down.png }
+    comfort: 23                           # the target for a room whose zone and air con have none
+    notices:                              # chips shown while the entity is on
+      - { name: Green bin, entity: input_boolean.example, colour: '#7fd28f' }
+    where: { Alex: person.alex }          # people and where they are; else Calendar's `where`
     aircon:
       entity: climate.example
       temperature: sensor.example
@@ -99,7 +106,15 @@ Every part is optional. A part without settings says "Not set up".
     door: { name: Garage door, confirm: true, tap: { action: button.press, target: { entity_id: button.example } } }
 ```
 
-The music card only shows while one of the `players` is playing. It stays for a minute after Pause is tapped on it. `start` is accepted but not shown.
+The music card only shows while one of the `players` is playing, as a strip along the bottom of the house picture. It stays for a minute after Pause is tapped on it. `start` is accepted but not shown.
+
+The house picture shows the time, the advice and the weather: now, then today's and tomorrow's low and high as bars on the same 5 to 45° scale. Tap the weather for Home Assistant's weather window, or anywhere else on the picture for Energy.
+
+**Inside** shows each room's temperature on its floor's plan. A room has a `plan` box (left, top, width and height, in % of the `view`), and `view` is the part of the picture to show (left, top, width and height, in % of the picture; the whole picture if left out). Rooms without a box, or a floor without a picture, show as a plain list. Each room's outline says how far it is from its target (its zone's, else the air con's, else `comfort`): faint green within half a degree, then light to dark orange when warmer and light to dark blue when cooler, thicker the further off. A room with any of its `lights` on is marked. Tap a room for the Air con page, hold it for the temperature history.
+
+**Notices** sit at the top of the calendar card while their entity is on. Tap once and it asks to clear it, tap again to turn the entity off, and Undo turns it back on for 10 seconds. **People** sit under the notices, with their picture from the person entity and where they are (Home, a zone name, or Out). Tap a person for their details.
+
+While Smart AC is on, the air con card has a green outline and says "Smart AC in control" (amber while paused), so a change made there is a choice.
 
 ### Calendar
 The page works with no extra settings: it uses the calendar from its `status`, the `people` colours and the Home `forecast`. Rows follow the order of `people`.

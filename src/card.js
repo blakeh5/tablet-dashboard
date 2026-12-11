@@ -1,5 +1,7 @@
 // The Home Assistant card. It shows the full-screen dashboard, except while the
 // Home Assistant dashboard is being edited or its menu has been asked for.
+const isBox = (box) => Array.isArray(box) && box.length === 4 && box.every((n) => typeof n === 'number');
+
 function checkHome(home, fail) {
   const need = (group, keys) => {
     if (home[group]) for (const key of keys) if (!home[group][key]) fail(`home: "${group}" needs "${key}"`);
@@ -11,7 +13,13 @@ function checkHome(home, fail) {
   for (const floor of ['up', 'down']) {
     const rooms = home.rooms?.[floor];
     if (rooms && (!Array.isArray(rooms) || rooms.some((r) => !r?.name))) fail(`home: rooms "${floor}" must be a list, each with a "name"`);
+    if (rooms?.some((r) => r.plan && !isBox(r.plan))) fail(`home: a room's "plan" must be four numbers: left, top, width and height in %`);
+    const plan = home.plans?.[floor];
+    if (plan && (!plan.picture || (plan.view && !isBox(plan.view)))) fail(`home: plans "${floor}" needs a "picture", and its "view" must be four numbers`);
   }
+  if (home.notices && (!Array.isArray(home.notices) || home.notices.some((n) => !n?.name || !n.entity))) fail('home: "notices" must be a list, each with a "name" and "entity"');
+  if (home.where && (typeof home.where !== 'object' || Array.isArray(home.where))) fail('home: "where" must give an entity for each name');
+  if (home.comfort != null && !(home.comfort > 0)) fail('home: "comfort" must be a temperature');
   if (home.music) {
     const { players, start } = home.music;
     if (!Array.isArray(players) || players.some((p) => !p?.name || !p.entity)) fail('home: music needs a list of "players", each with a "name" and "entity"');

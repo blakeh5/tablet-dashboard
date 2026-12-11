@@ -26,6 +26,7 @@ SETUP = """() => {
     'sensor.advice': st('use_freely', { title: 'Use freely', reason: 'Battery full. 49 kWh spare solar today.', spare_kwh: 49.3, margin_kwh: 13.1, with_ac_margin_kwh: 4.9, lowest_pct: 75, with_ac_lowest_pct: 35,
       lowest_at: new Date(new Date().setHours(32, 0, 0, 0)).toISOString(), takeover_at: new Date(new Date().setHours(32, 0, 0, 0)).toISOString(), full_at: null, grid_kwh: 0, with_ac_grid_kwh: 0, grid_from: null,
       buy_price: 0.45, sell_price: 0.01, tariff: 'flat', reserve_kwh: 2, updated: new Date().toISOString() }),
+    'input_boolean.bin': st('on'), 'input_boolean.mow': st('off'),
     'light.p1': st('on', { rgb_color: [255, 0, 0] }), 'light.p2': st('on', { rgb_color: [0, 255, 0] }), 'light.strip': st('on', { rgb_color: [255, 0, 0] }),
   };
   states['media_player.b'].last_changed = new Date().toISOString(); // as after reconnecting
@@ -52,6 +53,7 @@ SETUP = """() => {
       aircon: { entity: 'climate.ac', temperature: 'sensor.t', smart: { enabled: 'input_boolean.smart', paused_until: 'input_datetime.until', pause: step('script.pause'), resume: step('script.resume') } },
       lights: [{ name: 'Lamp one', entity: 'light.a' }, { name: 'Lamp two', entity: 'light.b' }, { name: 'Theatre LED', entity: 'light.dead' }, { name: 'Bar cupboard', entity: 'light.b' }, { name: 'Wine rack', entity: 'light.b' }, { name: 'Plants', entity: 'light.a' }],
       music: { players: [{ name: 'Lounge', entity: 'media_player.a' }, { name: 'Upstairs', entity: 'media_player.b' }], start: { name: 'Mix playlist', player: 'media_player.a', tap: step('script.mix') } },
+      notices: [{ name: 'Green bin', entity: 'input_boolean.bin', colour: '#7fd28f' }, { name: 'Mow the lawn', entity: 'input_boolean.mow' }],
       door: { name: 'Garage door', confirm: true, tap: step('cover.example') } }, calendar: { status: { type: 'next_event', entity: 'calendar.a' } },
     aircon: { status: { type: 'value', entity: 'sensor.t', unit: '°' } }, cameras: { status: { type: 'alarm', entity: 'alarm_control_panel.a' } },
     energy: { status: { type: 'power', entity: 'sensor.pv', battery: 'sensor.soc' } },
@@ -108,7 +110,7 @@ with sync_playwright() as p:
     home = page.locator(".home"); card = lambda name: home.locator(f'section[aria-label="{name}"]')
     button = lambda name: home.get_by_role("button", name=name, exact=True)
     has(card("House"), "Solar 4.2 kW"); has(card("House"), "House 0.5 kW"); has(card("House"), "Battery 54%"); has(card("House"), "Grid 3.2 kW out")
-    has(card("House"), "19° sunny"); has(card("House"), "Thursday 40°")
+    has(card("House"), "19° sunny"); has(card("House"), "Today"); has(card("House"), "Tomorrow"); has(card("House"), "24°")
     grid = page.locator(".flow").nth(3); assert grid.evaluate("e => e.style.animationDirection") == "normal"
     push("'sensor.sell': st('0', {unit_of_measurement: 'kW'}), 'sensor.buy': st('900', {unit_of_measurement: 'W'}), 'sensor.in': st('unavailable')")
     has(card("House"), "Grid 0.9 kW in"); assert grid.evaluate("e => e.style.animationDirection") == "reverse"
@@ -130,17 +132,18 @@ with sync_playwright() as p:
     push("'sensor.soc': st('12')"); assert tints()[0][1] == "#ff7a6b" and tints()[1][0] == 0
     push("'sensor.soc': st('unavailable')"); assert all(t[0] == 0 for t in tints()); has(card("House"), "Battery No reading")
     push("'sensor.soc': st('54.2')")
-    button("Rooms").click(); has(page.locator(".room").nth(0), "60%"); has(page.locator(".room").nth(1), "Off")
-    page.screenshot(path=OUT / "rooms.png"); button("Energy").click()
+    # Inside: each room's temperature, outlined by how far it is from its target. No floor plan set, so a plain list
+    has(card("Inside"), "Lounge"); has(card("Inside"), "22.8°"); assert home.locator(".plan-box.plain").count() == 2
+    assert home.locator(".plan-room").first.get_attribute("data-look") == "warm"
 
     # Home: air con. Pauses the automatic control first, and sends quick taps as one change
-    has(card("Air con"), "Smart AC on"); has(card("Air con"), "Cool")
+    has(card("Air con"), "Smart AC in control"); has(card("Air con"), "Cool"); assert card("Air con").get_attribute("data-smart") == "on"
     button("Cooler").click(); button("Cooler").click(); has(card("Air con"), "20°"); assert calls() == []
     page.clock.run_for(1000); assert page.evaluate("calls.at(-1)[2].temperature") == 20; assert calls() == ["script.pause", "climate.set_temperature"]
     page.clock.run_for(8100); has(card("Air con"), "22°")
     button("Turn off").click(); page.clock.run_for(50); assert calls() == ["script.pause", "climate.turn_off"]
     push("'climate.ac': st('off', {temperature: 22}), 'input_datetime.until': st('x', {timestamp: Date.now() / 1000 + 3600})")
-    has(card("Air con"), "Paused until 2:0"); button("Warmer").click(force=True); page.clock.run_for(1000); assert calls() == []
+    has(card("Air con"), "Paused until 2:0"); assert card("Air con").get_attribute("data-smart") == "paused"; button("Warmer").click(force=True); page.clock.run_for(1000); assert calls() == []
     button("Resume").click(); page.clock.run_for(50); assert calls() == ["script.resume"]
     button("Turn on").click(); page.clock.run_for(50); assert calls() == ["script.pause", "climate.turn_on"]
     push("'climate.ac': st('unavailable')"); has(card("Air con"), "Unavailable"); button("Turn off").click(force=True); assert calls() == []
@@ -153,9 +156,8 @@ with sync_playwright() as p:
 
     # Home: music. The card is only there while something is playing
     assert card("Music").is_hidden()  # an old paused song doesn't count
-    tall = card("House").bounding_box()["height"]
     song = "'media_player.b': st('playing', {volume_level: 0.2, media_title: 'A song with a long name that goes on', media_artist: 'A band with a long name too'})"
-    push(song); assert card("Music").is_visible() and card("House").bounding_box()["height"] < tall - 100
+    push(song); assert card("Music").is_visible()
     has(card("Music"), "Upstairs, volume 20"); button("Louder").click(); button("Louder").click(); page.clock.run_for(600)
     assert page.evaluate("calls.at(-1)[2].volume_level") == 0.3 and calls() == ["media_player.volume_set"]
     button("Next").click(); button("Pause").last.click(); page.clock.run_for(50); assert calls() == ["media_player.media_next_track", "media_player.media_pause"]
@@ -182,7 +184,7 @@ with sync_playwright() as p:
         label(name).click(); assert opened() == past(entity), name
     push("'sensor.sell': st('0', {unit_of_measurement: 'kW'}), 'sensor.buy': st('1', {unit_of_measurement: 'kW'})")
     label("Grid").click(); assert opened() == past("sensor.buy") and title() == "Home"
-    home.locator(".weather-now").click(); assert opened() == [["weather.now", "info"]]
+    home.locator(".weather-block").click(); assert opened() == [["weather.now", "info"]] and title() == "Home"
     button("Temperature history").click(); assert opened() == past("sensor.t")
     button("Air con history").click(); assert opened() == past("climate.ac") and calls() == [] and title() == "Home"
     # A hold opens history and does not switch; a tap switches and opens nothing
@@ -197,14 +199,24 @@ with sync_playwright() as p:
     nav("Music").hover(); page.mouse.down(); page.clock.run_for(700); page.mouse.up(); assert opened() == [] and title() == "Music"; nav("Home").click()
     # Sliding off is not a hold
     button("Lamp two").hover(); page.mouse.down(); page.mouse.move(5, 5); page.clock.run_for(700); page.mouse.up(); assert opened() == [] and calls() == []
-    button("Rooms").click(); assert press(home.locator(".room").nth(0)) == past("sensor.t") and title() == "Home"; button("Energy").click()
+    assert press(home.locator(".plan-room").nth(0)) == past("sensor.t") and title() == "Home"
     push(connected="false"); button("Temperature history").click(); assert opened() == []; push()
     push("'sensor.buy': st('0', {unit_of_measurement: 'kW'}), 'sensor.sell': st('3.2', {unit_of_measurement: 'kW'})"); push(song); calls()
 
     # Home: calendar
-    rows = [r.inner_text().replace("\n", " ") for r in page.locator(".event").all()]
-    assert len(rows) == 5 and rows[0] == "Today All day Reminder: bins" and "Dentist 2pm in town" in rows[1] and "Alex Sam" in rows[4], rows
-    assert "All Holiday" in rows[3], rows
+    # Rows that don't fit are left off, never cut in half
+    rows = [r.inner_text().replace("\n", " ") for r in page.locator(".event:visible").all()]
+    assert len(rows) >= 3 and rows[0] == "Today All day Reminder: bins" and "Dentist 2pm in town" in rows[1], rows
+    assert page.locator(".event").count() == 5
+
+    # Home: notices. One tap asks, a second clears, and Undo puts it back
+    chip = lambda: home.locator(".notice-chip", has_text="bin")
+    assert home.locator(".notice-chip").count() == 1; calls()
+    chip().click(); has(chip(), "Clear green bin?"); assert calls() == []
+    chip().click(); page.clock.run_for(50); assert calls() == ["homeassistant.turn_off"]; has(chip(), "Undo")
+    push("'input_boolean.bin': st('off')"); has(chip(), "Undo"); chip().click(); page.clock.run_for(50); assert calls() == ["homeassistant.turn_on"]
+    push("'input_boolean.bin': st('on')"); page.clock.run_for(11_000); has(chip(), "Green bin")
+    chip().click(); page.clock.run_for(4100); has(chip(), "Green bin"); assert calls() == []  # the question goes away by itself
     page.evaluate("failCalendar = true"); push("'calendar.a': {...states['calendar.a'], last_updated: 'x'}"); page.clock.run_for(100)
     has(card("Calendar"), "Not updating"); page.evaluate("failCalendar = false"); page.clock.run_for(15100); assert "Not updating" not in card("Calendar").inner_text()
 
@@ -557,7 +569,7 @@ with sync_playwright() as p:
 
     # Mistakes in the settings are explained
     for bad in ["{pages:{attic:{}}}", "{pages:{lights:{tiles:[{name:'x'}]}}}", "{pages:{home:{status:{type:'toString'}}}}", "{pages:{lights:{tiles:[{name:'x',tap:{service:'a.b'}}]}}}",
-                "{pages:{home:{energy:{solar:'a.b'}}}}", "{pages:{home:{lights:[{name:'x'}]}}}", "{pages:{home:{music:{players:[],start:{name:'x'}}}}}",
+                "{pages:{home:{energy:{solar:'a.b'}}}}", "{pages:{home:{lights:[{name:'x'}]}}}", "{pages:{home:{notices:[{name:'x'}]}}}", "{pages:{home:{rooms:{up:[{name:'x',plan:[1,2]}]}}}}", "{pages:{home:{plans:{up:{view:[1,2,3,4]}}}}}", "{pages:{home:{music:{players:[],start:{name:'x'}}}}}",
                 "{pages:{lights:{groups:[{name:'x'}]}}}", "{pages:{calendar:{holidays:{}}}}", "{pages:{energy:{forecast:'a.b'}}}", "{pages:{energy:{arrays:[{name:'x'}]}}}", "{pages:{energy:{prices:{}}}}", "{pages:{lights:{groups:[{name:'x',tiles:[{name:'y'}]}]}}}", "{advice:{}}", "{advice:{entity:'a.b',states:[]}}"]:
         assert page.evaluate(f"(() => {{ try {{ document.createElement('tablet-dashboard').setConfig({bad}); return '' }} catch (e) {{ return e.message }} }})()"), bad
     assert not errors, errors
