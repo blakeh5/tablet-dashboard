@@ -134,7 +134,7 @@ with sync_playwright() as p:
     push("'sensor.soc': st('54.2')")
     # Inside: each room's temperature, outlined by how far it is from its target. No floor plan set, so a plain list
     has(card("Inside"), "Lounge"); has(card("Inside"), "22.8°"); assert home.locator(".plan-box.plain").count() == 2
-    assert home.locator(".plan-room").first.get_attribute("data-look") == "warm"
+    assert home.locator(".plan-room").first.get_attribute("data-look") == "comfy"  # 22.8° against the air con's 22°: within a degree
 
     # Home: air con. Pauses the automatic control first, and sends quick taps as one change
     has(card("Air con"), "Smart AC in control"); has(card("Air con"), "Cool"); assert card("Air con").get_attribute("data-smart") == "on"

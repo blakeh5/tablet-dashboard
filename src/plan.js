@@ -2,15 +2,24 @@
 // Built to be shared: Home shows both floors small; a later Air con page can show them large.
 
 // How a room's outline looks for a temperature against its target.
-// Within half a degree it is a faint green. Further off it turns blue (cooler) or orange (warmer),
-// darker, thicker and more solid the further it is, up to 4 degrees.
+// Within a degree it is on target: a thin, faint green. Further off it turns blue (cooler) or orange
+// (warmer), and a little darker, thicker and stronger the further it is, reaching its strongest 5 degrees off.
 function roomOutline(temp, target) {
   if (temp == null || target == null) return null;
   const off = temp - target;
-  if (Math.abs(off) <= 0.5) return { colour: '#3cc77a', width: 2, alpha: 0.5, word: 'comfy' };
-  const k = Math.min(1, (Math.abs(off) - 0.5) / 3.5);
-  const [light, dark] = off > 0 ? ['#ffc27a', '#c2410c'] : ['#9ecbf5', '#1d5fb4'];
-  return { colour: mixColour(light, dark, k), width: Math.round(3 + k * 4), alpha: 0.75 + k * 0.25, word: off > 0 ? 'warm' : 'cool' };
+  if (Math.abs(off) <= 1) return { colour: '#3cc77a', width: 1.5, alpha: 0.45, word: 'comfy' };
+  const k = Math.min(1, (Math.abs(off) - 1) / 4);
+  const [light, dark] = off > 0 ? ['#ffc27a', '#d9560f'] : ['#9ecbf5', '#2f6fc4'];
+  return { colour: mixColour(light, dark, k), width: Math.round((2 + k * 2) * 2) / 2, alpha: 0.6 + k * 0.3, word: off > 0 ? 'warm' : 'cool' };
+}
+
+// A room's shape on the plan, as corner points in % of the view. `plan` is either a box
+// ([left, top, width, height]) or a list of corners ([[x, y], ...]) for a room that isn't a rectangle.
+function roomShape(plan) {
+  if (!plan) return null;
+  if (Array.isArray(plan[0])) return plan.map(([x, y]) => [Number(x), Number(y)]);
+  const [l, t, w, hh] = plan.map(Number);
+  return [[l, t], [l + w, t], [l + w, t + hh], [l, t + hh]];
 }
 
 // Pictures in Home Assistant's media library need a signed address each time they're loaded.
@@ -28,20 +37,34 @@ function roomTarget(hass, room, aircon, comfort) {
   return comfort ?? null;
 }
 
-// A room's temperature: its own sensor, else what its zone reports.
+// A room's temperature, from its own sensor only. A room without one, or one reading 0 (a sensor that
+// has lost its value), shows no temperature and no outline.
 function roomTemperature(hass, room) {
-  if (room.temperature) return numberOf(hass, room.temperature);
-  const t = room.zone && Number(hass.states[room.zone]?.attributes.current_temperature);
-  return Number.isFinite(t) ? t : null;
+  const t = room.temperature ? numberOf(hass, room.temperature) : null;
+  return t == null || t === 0 ? null : t;
 }
 
 function planRoom(app, room, options) {
   const temp = h('span', { class: 'plan-temp' });
+  const edge = svg('polygon', { class: 'plan-edge', 'vector-effect': 'non-scaling-stroke' });
   const el = h('button', { class: 'plan-room', type: 'button', 'aria-label': room.name, onclick: () => app.open(options.open || 'aircon') },
+    svg('svg', { class: 'plan-outline', viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, edge),
     h('span', { class: 'plan-name' }, room.name), temp);
-  const box = room.plan;
-  if (box) el.style.cssText = `left:${box[0]}%;top:${box[1]}%;width:${box[2]}%;height:${box[3]}%`;
-  holdHistory(el, room.temperature || room.zone);
+  const shape = options.placed ? roomShape(room.plan) : null;
+  if (shape) {
+    // The button covers the room's bounds and is cut to its shape, so the outline sits just inside the walls.
+    const xs = shape.map((p) => p[0]); const ys = shape.map((p) => p[1]);
+    const left = Math.min(...xs); const top = Math.min(...ys);
+    const width = Math.max(...xs) - left; const height = Math.max(...ys) - top;
+    el.style.cssText = `left:${left}%;top:${top}%;width:${width}%;height:${height}%`;
+    const inner = shape.map(([x, y]) => [((x - left) * 100) / width, ((y - top) * 100) / height]);
+    edge.setAttribute('points', inner.map((p) => p.map((n) => n.toFixed(2)).join(',')).join(' '));
+    el.style.clipPath = `polygon(${inner.map(([x, y]) => `${x.toFixed(2)}% ${y.toFixed(2)}%`).join(',')})`;
+    if (inner.length !== 4) el.classList.add('shaped');
+  } else {
+    edge.setAttribute('points', '0,0 100,0 100,100 0,100');
+  }
+  holdHistory(el, room.temperature);
   return {
     el,
     update() {
@@ -49,7 +72,8 @@ function planRoom(app, room, options) {
       const t = roomTemperature(hass, room);
       const look = roomOutline(t, roomTarget(hass, room, options.aircon, options.comfort));
       setText(temp, t == null ? '' : `${t.toFixed(1)}°`);
-      setStyle(el, 'boxShadow', look ? `inset 0 0 0 ${look.width}px ${look.colour}${Math.round(look.alpha * 255).toString(16).padStart(2, '0')}` : 'none');
+      // Twice the width, since the outer half of the line is cut off at the room's edge.
+      setAttr(edge, 'style', look ? `stroke:${look.colour};stroke-opacity:${look.alpha.toFixed(2)};stroke-width:${look.width * 2}px` : 'stroke:none');
       setAttr(el, 'data-look', look?.word || '');
       setAttr(el, 'data-lit', asList(room.lights).some((id) => hass.states[id]?.state === 'on'));
     },
@@ -61,7 +85,7 @@ function planRoom(app, room, options) {
 function createFloorPlan(app, name, rooms, picture, options) {
   const placed = Boolean(picture?.picture) && rooms.some((r) => r.plan);
   // On a plan, a room needs its box; without a plan, every room shows.
-  const parts = rooms.filter((r) => !placed || r.plan).map((r) => planRoom(app, r, options));
+  const parts = rooms.filter((r) => !placed || r.plan).map((r) => planRoom(app, r, { ...options, placed }));
   const img = h('img', { alt: '', draggable: 'false', hidden: '' });
   const view = picture?.view || [0, 0, 100, 100];
   // The picture is stretched so only its `view` part ([left, top, width, height] in %) fills the box.

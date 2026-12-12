@@ -80,7 +80,7 @@ Every part is optional. A part without settings says "Not set up".
     front_lights: { left_up: light.a, left_down: light.b, right_up: light.c, right_down: light.d, strip: light.e, plants: switch.f }
     rooms:                                # also used for the Up and Down averages
       up: [{ name: Bedroom, temperature: sensor.h, zone: climate.i, damper: cover.j, lights: [light.m], plan: [40, 55, 35, 40] }]
-      down: [{ name: Living, temperature: sensor.k }]
+      down: [{ name: Living, temperature: sensor.k, plan: [[8, 8], [37, 8], [37, 63], [1, 63], [1, 29], [8, 29]] }]   # an L-shaped room by its corners
     plans:                                # a floor plan picture behind each floor's rooms
       up: { picture: media-source://media_source/local/plan-up.png, view: [25, 15, 50, 65] }
       down: { picture: media-source://media_source/local/plan-down.png }
@@ -106,11 +106,13 @@ Every part is optional. A part without settings says "Not set up".
     door: { name: Garage door, confirm: true, tap: { action: button.press, target: { entity_id: button.example } } }
 ```
 
+The front door card plays the `camera`'s live video, using Home Assistant's own player (loaded for it even when no other card on the dashboard uses it). Until the video starts, or if the camera has none, it shows a still picture every `camera_seconds`. Set `camera_live: false` to show only the stills.
+
 The music card only shows while one of the `players` is playing, as a strip along the bottom of the house picture. It stays for a minute after Pause is tapped on it. `start` is accepted but not shown.
 
 The house picture shows the time, the advice and the weather: now, then today's and tomorrow's low and high as bars on the same 5 to 45° scale. Tap the weather for Home Assistant's weather window, or anywhere else on the picture for Energy.
 
-**Inside** shows each room's temperature on its floor's plan. A room has a `plan` box (left, top, width and height, in % of the `view`), and `view` is the part of the picture to show (left, top, width and height, in % of the picture; the whole picture if left out). Rooms without a box, or a floor without a picture, show as a plain list. Each room's outline says how far it is from its target (its zone's, else the air con's, else `comfort`): faint green within half a degree, then light to dark orange when warmer and light to dark blue when cooler, thicker the further off. A room with any of its `lights` on is marked. Tap a room for the Air con page, hold it for the temperature history.
+**Inside** shows each room's temperature on its floor's plan. A room's `plan` is either a box (left, top, width and height, in % of the `view`) or, for a room that isn't a rectangle, a list of its corners, each `[x, y]` in % of the `view`. `view` is the part of the picture to show (left, top, width and height, in % of the picture; the whole picture if left out). Rooms without a `plan`, or a floor without a picture, show as a plain list. A room's temperature comes from its own `temperature` sensor only: a room without one, or with one reading 0, shows no temperature and no outline. Each room's outline says how far it is from its target (its zone's, else the air con's, else `comfort`): a thin, faint green within 1 degree (on target), then orange when warmer and blue when cooler, a little darker and thicker the further off, strongest from 5 degrees off. A room with any of its `lights` on is marked. Tap a room for the Air con page, hold it for the temperature history.
 
 **Notices** sit at the top of the calendar card while their entity is on. Tap once and it asks to clear it, tap again to turn the entity off, and Undo turns it back on for 10 seconds. **People** sit under the notices, with their picture from the person entity and where they are (Home, a zone name, or Out). Tap a person for their details.
 

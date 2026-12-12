@@ -108,14 +108,16 @@ button.energy-label:active:not([aria-disabled=true]){transform:translate(-50%,-5
 .plan-box>img{position:absolute;max-width:none;display:block}
 .stage[data-theme=dark] .plan-box>img{filter:brightness(.68)}
 .plan-floor{position:absolute;left:6px;top:4px;padding:0 6px;border-radius:7px;background:var(--card);font-size:14px;font-weight:700}
-.plan-room{position:absolute;padding:0;border-radius:6px;background:transparent;color:#162231;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;pointer-events:auto}
-.plan-name,.plan-temp{background:rgba(255,255,255,.86);border-radius:5px;padding:0 4px;line-height:1.15;white-space:nowrap}
+.plan-room{position:absolute;padding:0;border-radius:4px;background:transparent;color:#162231;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;pointer-events:auto}
+.plan-outline{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.plan-edge{fill:none;stroke-linejoin:round}
+.plan-name,.plan-temp{position:relative;background:rgba(255,255,255,.86);border-radius:5px;padding:0 4px;line-height:1.15;white-space:nowrap}
 .plan-name{font-size:13px;font-weight:600}
 .plan-temp{font-size:18px;font-weight:600}
 .plan-temp:empty{display:none}
 .plan-room[data-lit=true]::after{content:"";position:absolute;right:5px;top:5px;width:14px;height:14px;border-radius:50%;background:#ffd34d;box-shadow:0 0 12px 5px rgba(255,211,77,.7)}
 .plan-box.plain{display:flex;flex-wrap:wrap;gap:6px;padding:28px 6px 6px;background:var(--raise);width:340px}
-.plan-box.plain .plan-room{position:relative;flex:1 1 90px;min-height:60px;background:var(--card)}
+.plan-box.plain .plan-room{position:relative;overflow:hidden;flex:1 1 90px;min-height:60px;background:var(--card)}
 
 /* Home's notices and people, in the calendar card. */
 .notices{display:flex;flex-wrap:wrap;gap:6px}
@@ -182,7 +184,7 @@ button.energy-label:active:not([aria-disabled=true]){transform:translate(-50%,-5
 /* The whole camera picture, square and never cropped. */
 .camera{display:block;position:relative;width:100%;aspect-ratio:1;padding:0;background:#26374f}
 .camera img{width:100%;height:100%;object-fit:contain;display:block}
-.camera ha-camera-stream{display:flex;align-items:center}
+.camera ha-camera-stream{position:absolute;inset:0;display:block;width:100%;height:100%;--video-max-height:100%}
 .camera-note{left:10px;top:10px}
 .card.door>.door-buttons{position:absolute;left:10px;right:10px;bottom:10px;display:flex;gap:8px;justify-content:flex-end;pointer-events:none}
 .door-buttons>*{flex:0 1 50%;height:48px;pointer-events:auto;box-shadow:0 2px 8px rgba(0,0,0,.3)}

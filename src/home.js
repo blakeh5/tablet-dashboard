@@ -481,15 +481,24 @@ function doorCard(app, settings) {
   let taken = 0;
   let stream = null; // Home Assistant's own live video element, while it is showing
 
-  // Live video where Home Assistant can supply it, which is smooth; the stills below are the fallback.
+  // Live video where Home Assistant can supply it, which is smooth; the stills below are the fallback
+  // until it is ready. Home Assistant only loads its video player when a card of its own needs it,
+  // so ask for a camera card first, which brings the player in.
   async function startLive() {
     if (settings.camera_live === false || stream || !settings.camera) return;
-    const ready = await Promise.race([customElements.whenDefined('ha-camera-stream').then(() => true), new Promise((r) => setTimeout(() => r(false), 4000))]);
-    if (!ready || stream || !shown) return;
+    if (!customElements.get('ha-camera-stream')) {
+      try {
+        const helpers = await window.loadCardHelpers?.();
+        helpers?.createCardElement({ type: 'picture-entity', entity: settings.camera, camera_view: 'live', show_name: false, show_state: false });
+      } catch { /* the stills carry on */ }
+    }
+    await customElements.whenDefined('ha-camera-stream'); // stills show until then, however long
+    if (stream || !shown) return;
     const el = document.createElement('ha-camera-stream');
     el.className = 'fill';
     el.muted = true;
     el.controls = false;
+    el.fitMode = 'contain';
     el.hass = app.hass;
     el.stateObj = app.hass.states[settings.camera];
     stream = el;
@@ -529,7 +538,12 @@ function doorCard(app, settings) {
   const door = settings.door ? createTile(app, settings.door, 'fav') : null;
 
   function update() {
-    if (stream) { stream.hass = app.hass; stream.stateObj = app.hass.states[settings.camera]; taken = Date.now(); }
+    if (stream) {
+      stream.hass = app.hass;
+      // A new state object only when the camera's own state changes, so the video isn't restarted.
+      if (stream.stateObj !== app.hass.states[settings.camera]) stream.stateObj = app.hass.states[settings.camera];
+      taken = Date.now();
+    }
     if (settings.camera) {
       const old = Date.now() - taken > 60000;
       note.hidden = !old;

@@ -1,6 +1,7 @@
 // The Home Assistant card. It shows the full-screen dashboard, except while the
 // Home Assistant dashboard is being edited or its menu has been asked for.
 const isBox = (box) => Array.isArray(box) && box.length === 4 && box.every((n) => typeof n === 'number');
+const isShape = (shape) => Array.isArray(shape) && shape.length >= 3 && shape.every((p) => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === 'number'));
 
 function checkHome(home, fail) {
   const need = (group, keys) => {
@@ -13,7 +14,7 @@ function checkHome(home, fail) {
   for (const floor of ['up', 'down']) {
     const rooms = home.rooms?.[floor];
     if (rooms && (!Array.isArray(rooms) || rooms.some((r) => !r?.name))) fail(`home: rooms "${floor}" must be a list, each with a "name"`);
-    if (rooms?.some((r) => r.plan && !isBox(r.plan))) fail(`home: a room's "plan" must be four numbers: left, top, width and height in %`);
+    if (rooms?.some((r) => r.plan && !isBox(r.plan) && !isShape(r.plan))) fail(`home: a room's "plan" must be four numbers (left, top, width and height in %) or a list of three or more corners, each [x, y] in %`);
     const plan = home.plans?.[floor];
     if (plan && (!plan.picture || (plan.view && !isBox(plan.view)))) fail(`home: plans "${floor}" needs a "picture", and its "view" must be four numbers`);
   }
