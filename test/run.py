@@ -134,7 +134,7 @@ with sync_playwright() as p:
     push("'sensor.soc': st('54.2')")
     # Inside: each room's temperature, outlined by how far it is from its target. No floor plan set, so a plain list
     has(card("Inside"), "Lounge"); has(card("Inside"), "22.8°"); assert home.locator(".plan-box.plain").count() == 2
-    assert home.locator(".plan-room").first.get_attribute("data-look") == "comfy"  # 22.8° against the air con's 22°: within a degree
+    assert home.locator(".plan-room").first.get_attribute("data-look") == "comfy"  # 22.8° is inside the 20 to 24 band
 
     # Home: air con. Pauses the automatic control first, and sends quick taps as one change
     has(card("Air con"), "Smart AC in control"); has(card("Air con"), "Cool"); assert card("Air con").get_attribute("data-smart") == "on"
@@ -185,8 +185,8 @@ with sync_playwright() as p:
     push("'sensor.sell': st('0', {unit_of_measurement: 'kW'}), 'sensor.buy': st('1', {unit_of_measurement: 'kW'})")
     label("Grid").click(); assert opened() == past("sensor.buy") and title() == "Home"
     home.locator(".weather-block").click(); assert opened() == [] and title() == "Weather"
-    weather = page.locator(".weather"); has(weather.locator(".wx-nowtop"), "19°"); assert weather.locator(".wx-day").count() == 4
-    weather.locator(".wx-day").nth(2).click(); has(weather.locator(".wx-hours h2"), "by the hour"); assert weather.locator(".wx-day[aria-pressed=true]").count() == 1
+    weather = page.locator(".weather"); has(weather.locator(".wx-nowtop"), "19°"); assert weather.locator(".wx-col").count() == 4
+    weather.locator(".wx-col").nth(2).click(); has(weather.locator(".wx-hours h2"), "by the hour"); assert weather.locator(".wx-col[aria-pressed=true]").count() == 1
     page.screenshot(path=OUT / "weather-light.png"); nav("Home").click()
     button("Temperature history").click(); assert opened() == past("sensor.t")
     button("Air con history").click(); assert opened() == past("climate.ac") and calls() == [] and title() == "Home"

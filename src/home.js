@@ -120,7 +120,7 @@ function housePanel(app, settings, ...extra) {
 
 function insideCard(app, settings) {
   const rooms = settings.rooms || {};
-  const options = { aircon: settings.aircon?.entity, comfort: settings.comfort ?? 23 };
+  const options = { comfort: settings.comfort };
   const floors = ['down', 'up'].filter((f) => rooms[f]?.length)
     .map((f) => createFloorPlan(app, f === 'up' ? 'Upstairs' : 'Downstairs', rooms[f], settings.plans?.[f], options));
   if (!floors.length) return unsetCard(app, 'aircon', 'Inside', 'inside');

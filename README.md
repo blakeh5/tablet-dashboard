@@ -86,7 +86,7 @@ Every part is optional. A part without settings says "Not set up".
     plans:                                # a floor plan picture behind each floor's rooms
       up: { picture: media-source://media_source/local/plan-up.png, view: [25, 15, 50, 65] }
       down: { picture: media-source://media_source/local/plan-down.png }
-    comfort: 23                           # the target for a room whose zone and air con have none
+    comfort: [20, 24]                     # on target between these (the default); one number means 2 degrees either side
     notices:                              # chips shown while the entity is on
       - { name: Green bin, entity: input_boolean.example, colour: '#7fd28f' }
     where: { Alex: person.alex }          # people and where they are; else Calendar's `where`
@@ -114,7 +114,7 @@ The music card only shows while one of the `players` is playing, as a strip alon
 
 The house picture shows the time, the advice and the weather: now, then today's and tomorrow's low and high as bars on the same 5 to 45° scale. Tap the weather for the Weather page, or anywhere else on the picture for Energy.
 
-**Inside** shows each room's temperature on its floor's plan. A room's `plan` is either a box (left, top, width and height, in % of the `view`) or, for a room that isn't a rectangle, a list of its corners, each `[x, y]` in % of the `view`. `view` is the part of the picture to show (left, top, width and height, in % of the picture; the whole picture if left out). Rooms without a `plan`, or a floor without a picture, show as a plain list. A room's temperature comes from its own `temperature` sensor only: a room without one, or with one reading 0, shows no temperature and no outline. Each room's outline says how far it is from its target (its zone's, else the air con's, else `comfort`): a thin, faint green within 1 degree (on target), then orange when warmer and blue when cooler, a little darker and thicker the further off, strongest from 5 degrees off. A room with any of its `lights` on is marked. Tap a room for the Air con page, hold it for the temperature history.
+**Inside** shows each room's temperature on its floor's plan. A room's `plan` is either a box (left, top, width and height, in % of the `view`) or, for a room that isn't a rectangle, a list of its corners, each `[x, y]` in % of the `view`. `view` is the part of the picture to show (left, top, width and height, in % of the picture; the whole picture if left out). Rooms without a `plan`, or a floor without a picture, show as a plain list. A room's temperature comes from its own `temperature` sensor only: a room without one, or with one reading 0, shows no temperature and no outline. Each room's outline says how it sits against the `comfort` band (20 to 24 degrees unless set): a thin, faint green inside it (on target), then orange above it and blue below it, a little darker and thicker the further out, strongest from 4 degrees out. A room with any of its `lights` on is marked. Tap a room for the Air con page, hold it for the temperature history.
 
 **Notices** sit at the top of the calendar card while their entity is on. Tap once and it asks to clear it, tap again to turn the entity off, and Undo turns it back on for 10 seconds. **People** sit under the notices, with their picture from the person entity and where they are (Home, a zone name, or Out). Tap a person for their details.
 

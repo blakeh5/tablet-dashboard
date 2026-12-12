@@ -170,7 +170,7 @@ function weatherPage(app, page, settings) {
   const desc = h('div', { class: 'wx-desc' });
   const cols = h('div', { class: 'wx-cols' });
   cols.addEventListener('click', (e) => {
-    const day = e.target.closest?.('.wx-day');
+    const day = e.target.closest?.('.wx-col');
     if (!day) return;
     picked = Number(day.dataset.away);
     draw();
@@ -365,13 +365,13 @@ function weatherPage(app, page, settings) {
       const foot = lo < 18 ? 'var(--wx-cool)' : 'var(--wx-mild)';
       const chance = f.precipitation_probability;
       const mm = f.precipitation ? `${round1(f.precipitation)} mm` : '';
-      return h('button', { class: 'wx-day', type: 'button', 'data-away': d.away, 'aria-pressed': String(d.away === picked),
+      return h('button', { class: 'wx-col', type: 'button', 'data-away': d.away, 'aria-pressed': String(d.away === picked),
         'aria-label': `${d.away ? LONG_DAYS[date.getDay()] : 'Today'}, ${f.templow == null ? '' : `${Math.round(lo)} to `}${Math.round(hi)} degrees${chance == null ? '' : `, ${Math.round(chance)}% chance of rain`}` },
         h('span', { class: 'wx-dname' }, d.away ? DAYS[date.getDay()] : 'Today', h('small', {}, d.away ? `${date.getDate()}` : `${DAYS[date.getDay()]} ${date.getDate()}`)),
         wxIcon(f.condition, 38),
         h('span', { class: 'wx-temps' },
           h('span', { class: 'wx-hi', style: `top:calc(${top}% - 24px)` }, `${Math.round(hi)}°`),
-          h('span', { class: 'wx-bar', style: `top:${top}%;height:${tall}%;background:linear-gradient(${colour},${foot})` }),
+          h('span', { class: 'wx-span', style: `top:${top}%;height:${tall}%;background:linear-gradient(${colour},${foot})` }),
           h('span', { class: 'wx-lo', style: `top:calc(${top + tall}% + 6px)` }, f.templow == null ? '' : `${Math.round(lo)}°`)),
         h('span', { class: 'wx-wet' },
           h('span', { class: 'wx-tub' }, h('i', { style: `height:${Math.max(0, Math.min(100, chance ?? 0))}%` })),

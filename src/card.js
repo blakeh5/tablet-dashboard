@@ -20,7 +20,8 @@ function checkHome(home, fail) {
   }
   if (home.notices && (!Array.isArray(home.notices) || home.notices.some((n) => !n?.name || !n.entity))) fail('home: "notices" must be a list, each with a "name" and "entity"');
   if (home.where && (typeof home.where !== 'object' || Array.isArray(home.where))) fail('home: "where" must give an entity for each name');
-  if (home.comfort != null && !(home.comfort > 0)) fail('home: "comfort" must be a temperature');
+  const comfort = home.comfort;
+  if (comfort != null && !(typeof comfort === 'number' && comfort > 0) && !(Array.isArray(comfort) && comfort.length === 2 && comfort.every((n) => typeof n === 'number' && n > 0))) fail('home: "comfort" must be a temperature, or two: [low, high]');
   if (home.music) {
     const { players, start } = home.music;
     if (!Array.isArray(players) || players.some((p) => !p?.name || !p.entity)) fail('home: music needs a list of "players", each with a "name" and "entity"');

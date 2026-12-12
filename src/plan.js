@@ -1,14 +1,15 @@
-// Floor plans: each room outlined by how far it is from its target temperature, with a glow where a light is on.
+// Floor plans: each room outlined by how its temperature sits against the comfortable band, with a glow where a light is on.
 // Built to be shared: Home shows both floors small; a later Air con page can show them large.
 
-// How a room's outline looks for a temperature against its target.
-// Within a degree it is on target: a thin, faint green. Further off it turns blue (cooler) or orange
-// (warmer), and a little darker, thicker and stronger the further it is, reaching its strongest 5 degrees off.
-function roomOutline(temp, target) {
-  if (temp == null || target == null) return null;
-  const off = temp - target;
-  if (Math.abs(off) <= 1) return { colour: '#3cc77a', width: 1.5, alpha: 0.45, word: 'comfy' };
-  const k = Math.min(1, (Math.abs(off) - 1) / 4);
+// How a room's outline looks for a temperature against the comfortable band, [low, high].
+// Inside the band it is on target: a thin, faint green. Outside it turns blue (cooler) or orange
+// (warmer), and a little darker, thicker and stronger the further out, reaching its strongest 4 degrees out.
+function roomOutline(temp, band) {
+  if (temp == null || !band) return null;
+  const [low, high] = band;
+  if (temp >= low && temp <= high) return { colour: '#3cc77a', width: 1.5, alpha: 0.45, word: 'comfy' };
+  const off = temp > high ? temp - high : temp - low;
+  const k = Math.min(1, Math.abs(off) / 4);
   const [light, dark] = off > 0 ? ['#ffc27a', '#d9560f'] : ['#9ecbf5', '#2f6fc4'];
   return { colour: mixColour(light, dark, k), width: Math.round((2 + k * 2) * 2) / 2, alpha: 0.6 + k * 0.3, word: off > 0 ? 'warm' : 'cool' };
 }
@@ -28,13 +29,10 @@ async function mediaUrl(app, url) {
   return app.hass.hassUrl(signed);
 }
 
-// The target for a room: its zone's own target, else the air con's, else the comfort setting.
-function roomTarget(hass, room, aircon, comfort) {
-  for (const id of [room.zone, aircon]) {
-    const t = id && Number(hass.states[id]?.attributes.temperature);
-    if (Number.isFinite(t) && t > 0) return t;
-  }
-  return comfort ?? null;
+// The comfortable band: `comfort` as [low, high], or one target with 2 degrees either side. 20 to 24 if not set.
+function comfortBand(comfort) {
+  if (Array.isArray(comfort)) return [Math.min(...comfort), Math.max(...comfort)];
+  return typeof comfort === 'number' && comfort > 0 ? [comfort - 2, comfort + 2] : [20, 24];
 }
 
 // A room's temperature, from its own sensor only. A room without one, or one reading 0 (a sensor that
@@ -70,7 +68,7 @@ function planRoom(app, room, options) {
     update() {
       const { hass } = app;
       const t = roomTemperature(hass, room);
-      const look = roomOutline(t, roomTarget(hass, room, options.aircon, options.comfort));
+      const look = roomOutline(t, comfortBand(options.comfort));
       setText(temp, t == null ? '' : `${t.toFixed(1)}°`);
       // Twice the width, since the outer half of the line is cut off at the room's edge.
       setAttr(edge, 'style', look ? `stroke:${look.colour};stroke-opacity:${look.alpha.toFixed(2)};stroke-width:${look.width * 2}px` : 'stroke:none');
