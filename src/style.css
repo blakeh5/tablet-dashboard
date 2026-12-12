@@ -510,3 +510,5 @@ button.en-bar,button.en-row,button.en-figure,.en-open{width:100%}
 .wx-radar .card-head{width:380px}
 .wx-radar-pic{position:relative;flex:1;min-height:0;width:380px;padding:0;border-radius:14px;overflow:hidden;background:var(--wx-radar)}
 .wx-radar-img{display:block;width:100%;height:100%;object-fit:contain}
+.wx-radar-card{background:none}
+.wx-radar-card>:not(.wx-note){display:block;height:100%}

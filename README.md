@@ -133,8 +133,9 @@ Works with no settings of its own: it uses the Home `weather` (now and hourly) a
       - { entity: sensor.example_fire_danger, kind: fire }       # Moderate, High, Extreme or Catastrophic
       - { entity: sensor.example_warnings, kind: warnings }      # a count of warnings
       - { entity: sensor.example_pollen, name: Pollen }          # kind: text, the name then the state
-    radar: camera.example_radar           # any camera or image entity with a picture
-    radar_minutes: 5                      # how often the radar picture is fetched while it shows
+    radar: camera.example_radar           # any camera or image entity with a picture, or another card:
+    # radar: { type: custom:weather-radar-card, zoom_level: 8 }   # that card's own settings; it fills the panel
+    radar_minutes: 5                      # how often a radar picture is fetched while it shows
     rain_chance: 30                       # a day this likely to rain (or with 1 mm or more) counts as wet
 ```
 **Now** has the temperature, feels like, wind and its direction, gusts, humidity, rain today (or UV, or dew point), sunrise and sunset. Tap a figure or a chip for its history.
@@ -143,7 +144,7 @@ Works with no settings of its own: it uses the Home `weather` (now and hourly) a
 
 **7 days** puts every day's low and high on one scale, with the rain chance and amount under each. The line above the days gives the forecast's own words for the picked day.
 
-**Rain radar** sits beside the days when any of them is wet. Otherwise it folds into a slim Radar button at the side, so the days get the room; tap it to slide the radar out. Tap the picture to open it in Home Assistant. After the screen has been idle it goes back to showing or folding by the forecast.
+**Rain radar** sits beside the days when any of them is wet. Otherwise it folds into a slim Radar button at the side, so the days get the room; tap it to slide the radar out. Tap a radar picture to open it in Home Assistant; a radar card works as it does on any dashboard. After the screen has been idle it goes back to showing or folding by the forecast.
 
 ### Calendar
 The page works with no extra settings: it uses the calendar from its `status`, the `people` colours and the Home `forecast`. Rows follow the order of `people`.

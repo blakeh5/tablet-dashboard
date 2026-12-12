@@ -36,7 +36,9 @@ function checkEnergy(energy, fail) {
 }
 
 function checkWeather(weather, fail) {
-  for (const key of ['weather', 'forecast', 'radar', 'rain_today', 'place']) if (weather[key] != null && typeof weather[key] !== 'string') fail(`weather: "${key}" must be ${key === 'place' ? 'a name' : 'an entity'}`);
+  const radar = weather.radar;
+  if (radar != null && typeof radar !== 'string' && typeof radar?.type !== 'string') fail('weather: "radar" must be a camera or image entity, or a card\'s settings with its "type"');
+  for (const key of ['weather', 'forecast', 'rain_today', 'place']) if (weather[key] != null && typeof weather[key] !== 'string') fail(`weather: "${key}" must be ${key === 'place' ? 'a name' : 'an entity'}`);
   for (const key of ['hot_day', 'rain_chance', 'radar_minutes']) if (weather[key] != null && !(weather[key] > 0)) fail(`weather: "${key}" must be a number`);
   const chips = weather.chips;
   if (chips && (!Array.isArray(chips) || chips.some((c) => typeof c?.entity !== 'string'))) fail('weather: "chips" must be a list, each with an "entity"');

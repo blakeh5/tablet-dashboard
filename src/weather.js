@@ -175,13 +175,37 @@ function weatherPage(app, page, settings) {
     picked = Number(day.dataset.away);
     draw();
   });
+  // The radar is either another Home Assistant card (such as a radar map card), given by its settings,
+  // or a camera or image entity whose picture is fetched again every few minutes.
+  const radarCard = typeof settings.radar === 'object' ? settings.radar : null;
+  const radarId = radarCard ? null : settings.radar;
   const radarImg = h('img', { class: 'wx-radar-img', alt: '' });
   const radarWhen = h('span', { class: 'card-note' });
-  const radarMissing = h('div', { class: 'wx-note', hidden: '' }, 'No radar picture');
+  const radarMissing = h('div', { class: 'wx-note', hidden: '' }, radarCard ? 'Radar card not found' : 'No radar picture');
   radarImg.hidden = true;
+  const radarBody = radarCard ? h('div', { class: 'wx-radar-pic wx-radar-card' }, radarMissing)
+    : h('button', { class: 'wx-radar-pic', type: 'button', 'aria-label': 'Open the rain radar', onclick: () => app.openHistory(radarId, 'info') }, radarImg, radarMissing);
   const radar = settings.radar ? h('div', { class: 'wx-radar' },
-    h('div', { class: 'card-head' }, h('h2', {}, 'Rain radar'), radarWhen),
-    h('button', { class: 'wx-radar-pic', type: 'button', 'aria-label': 'Open the rain radar', onclick: () => app.openHistory(settings.radar, 'info') }, radarImg, radarMissing)) : null;
+    h('div', { class: 'card-head' }, h('h2', {}, 'Rain radar'), radarWhen), radarBody) : null;
+  let hosted = null;
+  async function hostRadarCard() {
+    if (hosted) return;
+    hosted = 'loading';
+    const config = { ...radarCard };
+    if (!config.height && !config.square_map) config.height = '100%';
+    try {
+      const helpers = await window.loadCardHelpers?.();
+      const el = helpers ? helpers.createCardElement(config) : document.createElement(config.type.replace(/^custom:/, ''));
+      if (!helpers) await customElements.whenDefined(el.localName).then(() => el.setConfig(config));
+      el.hass = app.hass;
+      hosted = el;
+      radarBody.replaceChildren(el);
+    } catch (err) {
+      console.warn('Tablet Dashboard:', err);
+      hosted = null;
+      radarMissing.hidden = false;
+    }
+  }
   const foldText = h('span', {}, 'Radar');
   const fold = radar ? h('button', { class: 'wx-fold', type: 'button', onclick: () => { radarChoice = !radarOpen(); draw(); } }, icon(CHEVRON, 22), foldText) : null;
   const weekCard = h('section', { class: 'card wx-card wx-week', 'aria-label': 'Next 7 days' },
@@ -194,9 +218,10 @@ function weatherPage(app, page, settings) {
   const loader = new Image();
   const radarPoll = poller(app, async () => {
     if (!radar || !radarOpen()) return true;
-    const path = app.hass.states[settings.radar]?.attributes.entity_picture;
+    if (radarCard) { await hostRadarCard(); return true; }
+    const path = app.hass.states[radarId]?.attributes.entity_picture;
     let ok = false;
-    if (path && !problem(app.hass, settings.radar)) {
+    if (path && !problem(app.hass, radarId)) {
       ok = await new Promise((done) => {
         const late = setTimeout(() => done(false), 20000);
         loader.onload = () => { clearTimeout(late); done(true); };
@@ -383,7 +408,7 @@ function weatherPage(app, page, settings) {
 
   return {
     el: h('section', { class: 'page weather', 'aria-label': page.name }, nowCard, hoursCard, weekCard),
-    update() { updateNow(); draw(); },
+    update() { updateNow(); draw(); if (hosted && hosted !== 'loading') hosted.hass = app.hass; },
     show() { dailyPoll.start(); hourlyPoll.start(); radarPoll.start(); },
     hide() { dailyPoll.stop(); hourlyPoll.stop(); radarPoll.stop(); },
     idle() { picked = 0; radarChoice = null; draw(); },
