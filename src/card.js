@@ -35,10 +35,26 @@ function checkEnergy(energy, fail) {
   if (energy.prices && (!energy.prices.now || !energy.prices.forecast)) fail('energy: "prices" needs "now" and "forecast"');
 }
 
+function checkWeather(weather, fail) {
+  for (const key of ['weather', 'forecast', 'radar', 'rain_today', 'place']) if (weather[key] != null && typeof weather[key] !== 'string') fail(`weather: "${key}" must be ${key === 'place' ? 'a name' : 'an entity'}`);
+  for (const key of ['hot_day', 'rain_chance', 'radar_minutes']) if (weather[key] != null && !(weather[key] > 0)) fail(`weather: "${key}" must be a number`);
+  const chips = weather.chips;
+  if (chips && (!Array.isArray(chips) || chips.some((c) => typeof c?.entity !== 'string'))) fail('weather: "chips" must be a list, each with an "entity"');
+  for (const c of chips || []) if (c.kind && !CHIP_KINDS.includes(c.kind)) fail(`weather: chip kind "${c.kind}" is unknown. Use: ${CHIP_KINDS.join(', ')}`);
+}
+
+// The Weather page and its side button work from Home's weather settings until it has its own.
+function withWeather(pages) {
+  const entity = pages.weather?.weather || pages.home?.weather;
+  if (!entity || (pages.weather && Object.hasOwn(pages.weather, 'status'))) return pages;
+  return { ...pages, weather: { ...pages.weather, status: { type: 'weather', entity } } };
+}
+
 function checkConfig(config) {
   const fail = (text) => { throw new Error(text); };
-  const pages = config.pages || {};
-  if (typeof pages !== 'object' || Array.isArray(pages)) fail('"pages" must be a list of page names with settings under each');
+  const given = config.pages || {};
+  if (typeof given !== 'object' || Array.isArray(given)) fail('"pages" must be a list of page names with settings under each');
+  const pages = withWeather(given);
   if (config.theme && !THEMES[config.theme]) fail('"theme" must be auto, light or dark');
   if (config.idle_minutes != null && !(config.idle_minutes >= 0)) fail('"idle_minutes" must be a number');
   for (const [id, page] of Object.entries(pages)) {
@@ -57,6 +73,7 @@ function checkConfig(config) {
       if (page?.holidays && !page.holidays.entity) fail('calendar: "holidays" needs an "entity"');
     }
     if (id === 'energy' && page) checkEnergy(page, fail);
+    if (id === 'weather' && page) checkWeather(page, fail);
     const grouped = id === 'lights' ? page?.groups : null;
     if (grouped && (!Array.isArray(grouped) || grouped.some((g) => !g?.name || !Array.isArray(g.tiles)))) fail('lights: "groups" must be a list, each with a "name" and "tiles"');
     const roomTiles = (grouped || []).flatMap((g) => g.tiles);

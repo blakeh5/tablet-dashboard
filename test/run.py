@@ -97,12 +97,12 @@ with sync_playwright() as p:
 
     # Side buttons, their status lines and every page
     assert "pm" not in nav("Calendar").inner_text(); has(nav("Air con"), "22.8°"); has(nav("Cameras"), "Disarmed")
-    has(nav("Energy"), "4.2 kW"); has(nav("Lights"), "1 on"); has(nav("Music"), "Off")
+    has(nav("Energy"), "4.2 kW"); has(nav("Lights"), "1 on"); has(nav("Music"), "Off"); has(nav("Weather"), "19°")
     page.screenshot(path=OUT / "home-light.png")
-    for name in ["Calendar", "Air con", "Cameras", "Energy", "Lights", "Music", "Home"]:
+    for name in ["Weather", "Calendar", "Air con", "Cameras", "Energy", "Lights", "Music", "Home"]:
         nav(name).click()
         assert page.locator("main > section").get_attribute("aria-label") == name and nav(name).get_attribute("aria-current") == "page"
-    assert page.evaluate("buzz") == 7
+    assert page.evaluate("buzz") == 8
     for n in page.locator(".nav-status").all():
         assert n.evaluate("e => e.offsetWidth <= 88"), n.inner_text()
 
@@ -184,7 +184,10 @@ with sync_playwright() as p:
         label(name).click(); assert opened() == past(entity), name
     push("'sensor.sell': st('0', {unit_of_measurement: 'kW'}), 'sensor.buy': st('1', {unit_of_measurement: 'kW'})")
     label("Grid").click(); assert opened() == past("sensor.buy") and title() == "Home"
-    home.locator(".weather-block").click(); assert opened() == [["weather.now", "info"]] and title() == "Home"
+    home.locator(".weather-block").click(); assert opened() == [] and title() == "Weather"
+    weather = page.locator(".weather"); has(weather.locator(".wx-nowtop"), "19°"); assert weather.locator(".wx-day").count() == 4
+    weather.locator(".wx-day").nth(2).click(); has(weather.locator(".wx-hours h2"), "by the hour"); assert weather.locator(".wx-day[aria-pressed=true]").count() == 1
+    page.screenshot(path=OUT / "weather-light.png"); nav("Home").click()
     button("Temperature history").click(); assert opened() == past("sensor.t")
     button("Air con history").click(); assert opened() == past("climate.ac") and calls() == [] and title() == "Home"
     # A hold opens history and does not switch; a tap switches and opens nothing

@@ -443,3 +443,70 @@ button.en-bar,button.en-row,button.en-figure,.en-open{width:100%}
 .en-fc-day{height:30px;line-height:30px;text-align:center;white-space:nowrap}
 .adv-key .k-avg{height:0;border-radius:0;background:none;border-top:2px dashed var(--ink);opacity:.6}
 .adv-key .k-before{opacity:.45}
+
+/* Weather page */
+.stage[data-theme=light] .weather{--wx-hot:#ef7b3a;--wx-mild:#f7b955;--wx-cool:#3d8fd6;--wx-rain:#2f7fd0;--wx-rainfill:#bcdaf7;--wx-radar:#d9e6ee}
+.stage[data-theme=dark] .weather{--wx-hot:#f28a4e;--wx-mild:#f7cf5a;--wx-cool:#7cc0ff;--wx-rain:#7cc0ff;--wx-rainfill:#2b5a8a;--wx-radar:#1c2a3c}
+.page.weather{display:grid;grid-template-columns:360px minmax(0,1fr);grid-template-rows:262px minmax(0,1fr);gap:14px}
+.wx-card{padding:14px 18px;min-height:0;min-width:0}
+.wx-nowcard{display:flex;flex-direction:column;gap:8px}
+.wx-nowtop{display:flex;align-items:center;gap:12px}
+.wx-now-icon{display:flex}
+.wx-deg{font-size:60px;line-height:.95;font-weight:600;letter-spacing:-1px;background:none}
+.wx-nowwords{display:flex;flex-direction:column;font-size:19px;font-weight:600;line-height:1.15}
+.wx-nowwords .mute{font-size:16px;font-weight:500}
+.wx-facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 10px}
+.wx-fact{padding:2px 0;background:none}
+.wx-fact small{display:block;color:var(--mute);font-size:14px;line-height:1.1}
+.wx-fact b{font-size:18px;font-weight:600;white-space:nowrap}
+.wx-arrow{vertical-align:-2px;margin-left:4px}
+.wx-chips{display:flex;gap:6px;flex-wrap:wrap}
+.wx-chip{height:30px;border-radius:15px;padding:0 12px;font-size:15px;font-weight:600;display:inline-flex;align-items:center;background:var(--raise);white-space:nowrap}
+.wx-chip.coloured{color:#162231}
+.wx-chip.light{color:#fff}
+.wx-hours{display:flex;flex-direction:column;gap:4px}
+.wx-keys{display:flex;gap:14px;font-size:15px;color:var(--mute)}
+.wx-key i{display:inline-block;width:14px;height:4px;border-radius:2px;margin-right:5px;vertical-align:3px}
+.wx-key i.temp{background:var(--wx-mild)}
+.wx-key i.wet{height:12px;vertical-align:-1px;background:var(--wx-rainfill)}
+.wx-plot{position:relative;flex:1;min-height:0;width:100%;background:none}
+.wx-chart{display:block;width:100%;height:100%}
+.wx-rainbar{fill:var(--wx-rainfill)}
+.wx-base{stroke:var(--line);stroke-width:2}
+.wx-line{fill:none;stroke:url(#wx-heat);stroke-width:4;stroke-linejoin:round;stroke-linecap:round}
+.wx-dot{fill:var(--card);stroke:var(--wx-mild);stroke-width:3}
+.wx-dot.hot{stroke:var(--wx-hot)}
+.wx-chart text{font:500 14px "TD Barlow",sans-serif;fill:var(--mute)}
+.wx-chart .wx-temp{font-weight:700;font-size:15px;fill:var(--ink)}
+.wx-chart .wx-chance{font-weight:600;fill:var(--wx-rain)}
+.wx-note{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--mute);font-weight:600;text-align:center}
+.wx-week{grid-column:1/3;display:flex;gap:10px;overflow:hidden}
+.wx-weekmain{flex:1;min-width:0;display:flex;flex-direction:column;gap:8px}
+.wx-desc{font-size:17px;line-height:1.3;min-height:1.3em;max-height:2.6em;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.wx-cols{--wx-top:120px;--wx-off:228px;position:relative;flex:1;min-height:0;display:grid;grid-template-columns:40px repeat(7,minmax(0,1fr));gap:6px}
+.wx-axis{position:relative;font-size:14px;color:var(--mute)}
+.wx-axis span{position:absolute;right:4px;transform:translateY(-50%)}
+.wx-day{min-width:0;border-radius:16px;display:grid;grid-template-rows:44px 40px 1fr 74px;padding:8px 4px;justify-items:center;text-align:center;background:none}
+.wx-day[aria-pressed=true]{background:var(--raise);box-shadow:inset 0 0 0 2px var(--line)}
+.wx-dname{font-weight:700;font-size:19px;line-height:1.1}
+.wx-dname small{display:block;font-weight:500;font-size:14px;color:var(--mute)}
+.wx-temps{position:relative;width:100%;margin:28px 0 26px}
+.wx-bar{position:absolute;left:50%;width:22px;margin-left:-11px;border-radius:11px}
+.wx-hi,.wx-lo{position:absolute;left:0;right:0;font-weight:700;font-size:19px;line-height:1}
+.wx-lo{font-weight:500;color:var(--mute)}
+.wx-wet{width:100%;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;gap:2px}
+.wx-tub{width:60%;max-width:80px;height:34px;border-radius:8px;background:var(--raise);position:relative;overflow:hidden}
+.wx-day[aria-pressed=true] .wx-tub{background:var(--card)}
+.wx-tub i{position:absolute;left:0;right:0;bottom:0;background:var(--wx-rain)}
+.wx-wet b{font-size:16px;font-weight:600}
+.wx-wet b.wet{color:var(--wx-rain)}
+.wx-wet small{font-size:14px;color:var(--mute);line-height:1}
+.wx-fold{flex:none;width:44px;margin:-4px 0;border-radius:14px;background:var(--raise);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:600}
+.wx-fold span{writing-mode:vertical-rl;transform:rotate(180deg)}
+.wx-fold svg{transform:rotate(180deg);transition:transform .3s}
+.radar-open .wx-fold svg{transform:none}
+.wx-radar{flex:none;width:0;margin-right:-10px;display:flex;flex-direction:column;gap:8px;overflow:hidden;transition:width .3s,margin .3s}
+.radar-open .wx-radar{width:380px;margin-right:0}
+.wx-radar .card-head{width:380px}
+.wx-radar-pic{position:relative;flex:1;min-height:0;width:380px;padding:0;border-radius:14px;overflow:hidden;background:var(--wx-radar)}
+.wx-radar-img{display:block;width:100%;height:100%;object-fit:contain}

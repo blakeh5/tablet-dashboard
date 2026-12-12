@@ -17,7 +17,7 @@ Home Assistant's own history window, by one rule on every page:
 - **Tap** a figure or a chart: energy labels on the house, the air con temperature and target, the figures, charts and chart key on Energy, and a person's name on Calendar (with `where`).
 - **Hold** anything whose tap already does something else, then let go: lights, front light buttons, rooms, notices, air con buttons, the alarm, and a side button that shows a reading.
 
-The weather on Home opens Home Assistant's weather window instead. Counts, averages and the pillars switch stand for several devices, so they have no history of their own. Sensors open with their chart and a close button. Other devices open on the history view, where the back arrow leads to Home Assistant's normal controls for that device. It closes with the idle return.
+The weather on Home opens the Weather page instead. Counts, averages and the pillars switch stand for several devices, so they have no history of their own. Sensors open with their chart and a close button. Other devices open on the history view, where the back arrow leads to Home Assistant's normal controls for that device. It closes with the idle return.
 
 ## Settings
 ```yaml
@@ -29,6 +29,8 @@ people: { Alex: "#a9ceff", Sam: "#ffb3e3" }   # names used before a colon in cal
 pages:
   home:
     status: { type: clock }         # see "Home" below
+  weather:
+    status: { type: weather, entity: weather.example_hourly }   # added for you from the Home weather
   calendar:
     status: { type: next_event, entity: calendar.example }
   aircon:
@@ -110,13 +112,38 @@ The front door card plays the `camera`'s live video, using Home Assistant's own 
 
 The music card only shows while one of the `players` is playing, as a strip along the bottom of the house picture. It stays for a minute after Pause is tapped on it. `start` is accepted but not shown.
 
-The house picture shows the time, the advice and the weather: now, then today's and tomorrow's low and high as bars on the same 5 to 45° scale. Tap the weather for Home Assistant's weather window, or anywhere else on the picture for Energy.
+The house picture shows the time, the advice and the weather: now, then today's and tomorrow's low and high as bars on the same 5 to 45° scale. Tap the weather for the Weather page, or anywhere else on the picture for Energy.
 
 **Inside** shows each room's temperature on its floor's plan. A room's `plan` is either a box (left, top, width and height, in % of the `view`) or, for a room that isn't a rectangle, a list of its corners, each `[x, y]` in % of the `view`. `view` is the part of the picture to show (left, top, width and height, in % of the picture; the whole picture if left out). Rooms without a `plan`, or a floor without a picture, show as a plain list. A room's temperature comes from its own `temperature` sensor only: a room without one, or with one reading 0, shows no temperature and no outline. Each room's outline says how far it is from its target (its zone's, else the air con's, else `comfort`): a thin, faint green within 1 degree (on target), then orange when warmer and blue when cooler, a little darker and thicker the further off, strongest from 5 degrees off. A room with any of its `lights` on is marked. Tap a room for the Air con page, hold it for the temperature history.
 
 **Notices** sit at the top of the calendar card while their entity is on. Tap once and it asks to clear it, tap again to turn the entity off, and Undo turns it back on for 10 seconds. **People** sit under the notices, with their picture from the person entity and where they are (Home, a zone name, or Out). Tap a person for their details.
 
 While Smart AC is on, the air con card has a green outline and says "Smart AC in control" (amber while paused), so a change made there is a choice.
+
+### Weather
+Works with no settings of its own: it uses the Home `weather` (now and hourly) and `forecast` (daily), and its side button shows the temperature now. Tap the weather on Home to open it. Everything below is optional.
+```yaml
+  weather:
+    place: Example                        # the name above Now; otherwise the weather entity's name
+    hot_day: 35                           # temperatures this high are orange (default: Home's)
+    rain_today: sensor.example_rain_since_9am
+    rain_today_name: Rain since 9 am
+    chips:                                # small coloured labels under Now; each hides while unknown
+      - { entity: sensor.example_uv_index, kind: uv }            # a number or a word such as "extreme"
+      - { entity: sensor.example_fire_danger, kind: fire }       # Moderate, High, Extreme or Catastrophic
+      - { entity: sensor.example_warnings, kind: warnings }      # a count of warnings
+      - { entity: sensor.example_pollen, name: Pollen }          # kind: text, the name then the state
+    radar: camera.example_radar           # any camera or image entity with a picture
+    radar_minutes: 5                      # how often the radar picture is fetched while it shows
+    rain_chance: 30                       # a day this likely to rain (or with 1 mm or more) counts as wet
+```
+**Now** has the temperature, feels like, wind and its direction, gusts, humidity, rain today (or UV, or dew point), sunrise and sunset. Tap a figure or a chip for its history.
+
+**Hours** charts the next 24 hours: temperature as a line, rain chance as bars. Tap a day below to see that day's hours, as far as the hourly forecast reaches.
+
+**7 days** puts every day's low and high on one scale, with the rain chance and amount under each. The line above the days gives the forecast's own words for the picked day.
+
+**Rain radar** sits beside the days when any of them is wet. Otherwise it folds into a slim Radar button at the side, so the days get the room; tap it to slide the radar out. Tap the picture to open it in Home Assistant. After the screen has been idle it goes back to showing or folding by the forecast.
 
 ### Calendar
 The page works with no extra settings: it uses the calendar from its `status`, the `people` colours and the Home `forecast`. Rows follow the order of `people`.

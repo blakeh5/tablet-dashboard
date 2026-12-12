@@ -42,6 +42,14 @@ const STATUS = {
     return `${n.toFixed(s.decimals ?? 1)}${s.unit ?? ''}`;
   },
 
+  // The weather now, from a weather entity's temperature.
+  weather(hass, s) {
+    const bad = problem(hass, s.entity);
+    if (bad) return bad;
+    const t = Number(hass.states[s.entity].attributes.temperature ?? NaN);
+    return Number.isFinite(t) ? `${t.toFixed(s.decimals ?? 0)}°` : 'No reading';
+  },
+
   next_event(hass, s) {
     const bad = problem(hass, s.entity);
     if (bad) return bad;
@@ -83,11 +91,11 @@ const STATUS = {
     return usable.some((id) => hass.states[id].state === 'playing') ? 'Playing' : 'Off';
   },
 };
-const STATUS_NEEDS = { value: 'entity', next_event: 'entity', alarm: 'entity', power: 'entity', count_on: 'entities', playing: 'entities' };
+const STATUS_NEEDS = { value: 'entity', weather: 'entity', next_event: 'entity', alarm: 'entity', power: 'entity', count_on: 'entities', playing: 'entities' };
 
 // The one entity behind a side button's figure, for its history. Counts and clocks have none.
 function statusEntity(hass, status) {
-  if (!hass || !['value', 'power', 'alarm'].includes(status?.type)) return null;
+  if (!hass || !['value', 'weather', 'power', 'alarm'].includes(status?.type)) return null;
   const kw = status.type === 'power' ? kilowatts(hass, status.entity) : null;
   return status.type === 'power' && status.battery && !(Math.abs(kw ?? 0) >= 0.05) ? status.battery : status.entity;
 }
