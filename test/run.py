@@ -21,7 +21,7 @@ SETUP = """() => {
     'weather.now': st('sunny', { temperature: 19.2 }), 'sensor.load': st('0.455', { unit_of_measurement: 'kW' }), 'sensor.buy': st('0', { unit_of_measurement: 'kW' }), 'sensor.sell': st('3.2', { unit_of_measurement: 'kW' }),
     'sensor.in': st('0.6', { unit_of_measurement: 'kW' }), 'sensor.out': st('0', { unit_of_measurement: 'kW' }),
     'climate.ac': st('cool', { temperature: 22, min_temp: 16, max_temp: 32, target_temp_step: 1 }), 'input_boolean.smart': st('on'), 'input_datetime.until': st('x', { timestamp: 1 }),
-    'climate.z1': st('fan_only'), 'climate.z2': st('off'), 'cover.z1': st('open', { current_position: 60 }), 'cover.z2': st('open', { current_position: 40 }),
+    'timer.off': st('idle'), 'cover.g': st('open', { current_position: 50, entity_id: ['cover.z1', 'cover.z2'] }), 'climate.z1': st('fan_only'), 'climate.z2': st('off'), 'cover.z1': st('open', { current_position: 60 }), 'cover.z2': st('open', { current_position: 40 }),
     'camera.a': st('idle', { entity_picture: '/api/camera_proxy/camera.a?token=1' }),
     'sensor.advice': st('use_freely', { title: 'Use freely', reason: 'Battery full. 49 kWh spare solar today.', spare_kwh: 49.3, margin_kwh: 13.1, with_ac_margin_kwh: 4.9, lowest_pct: 75, with_ac_lowest_pct: 35,
       lowest_at: new Date(new Date().setHours(32, 0, 0, 0)).toISOString(), takeover_at: new Date(new Date().setHours(32, 0, 0, 0)).toISOString(), full_at: null, grid_kwh: 0, with_ac_grid_kwh: 0, grid_from: null,
@@ -55,7 +55,7 @@ SETUP = """() => {
       music: { players: [{ name: 'Lounge', entity: 'media_player.a' }, { name: 'Upstairs', entity: 'media_player.b' }], start: { name: 'Mix playlist', player: 'media_player.a', tap: step('script.mix') } },
       notices: [{ name: 'Green bin', entity: 'input_boolean.bin', colour: '#7fd28f' }, { name: 'Mow the lawn', entity: 'input_boolean.mow' }],
       door: { name: 'Garage door', confirm: true, tap: step('cover.example') } }, calendar: { status: { type: 'next_event', entity: 'calendar.a' } },
-    aircon: { status: { type: 'value', entity: 'sensor.t', unit: '°' } }, cameras: { status: { type: 'alarm', entity: 'alarm_control_panel.a' } },
+    aircon: { status: { type: 'value', entity: 'sensor.t', unit: '°' }, timer: 'timer.off', groups: [{ name: 'Upstairs', entity: 'cover.g' }] }, cameras: { status: { type: 'alarm', entity: 'alarm_control_panel.a' } },
     energy: { status: { type: 'power', entity: 'sensor.pv', battery: 'sensor.soc' } },
     lights: { status: { type: 'count_on', entities: ['light.a', 'light.b', 'light.dead'] }, tiles: [
       { name: 'Lamp', entity: 'light.a' }, { name: 'Infrared', entity: 'input_boolean.ir', on: [step('remote.send_command'), step('input_boolean.turn_on')], off: [step('input_boolean.turn_off')] },
@@ -148,6 +148,16 @@ with sync_playwright() as p:
     button("Turn on").click(); page.clock.run_for(50); assert calls() == ["script.pause", "climate.turn_on"]
     push("'climate.ac': st('unavailable')"); has(card("Air con"), "Unavailable"); button("Turn off").click(force=True); assert calls() == []
     push("'climate.ac': st('cool', {temperature: 22}), 'input_datetime.until': st('x', {timestamp: 1})")
+
+    # Air con page: mode, fan, timer and dampers; dampers never pause Smart AC
+    push("'climate.ac': st('cool', {temperature: 22, hvac_modes: ['off', 'cool', 'heat', 'fan_only'], fan_modes: ['low', 'high', 'auto'], fan_mode: 'auto'})")
+    nav("Air con").click(); air = page.locator(".page.air"); abtn = lambda name: air.get_by_role("button", name=name, exact=True)
+    has(air, "Smart AC in control"); has(air, "Upstairs"); has(air, "2 rooms")
+    abtn("Heat").click(); page.clock.run_for(50); assert calls() == ["script.pause", "climate.set_hvac_mode"]
+    abtn("Fan low").click(); page.clock.run_for(50); assert calls() == ["script.pause", "climate.set_fan_mode"]
+    abtn("1 hour").click(); page.clock.run_for(50); assert calls() == ["timer.start"]
+    air.locator(".air-bar").first.focus(); page.keyboard.press("ArrowLeft"); page.clock.run_for(1000); assert calls() == ["cover.set_cover_position"]
+    page.screenshot(path=OUT / "aircon.png"); nav("Home").click(); push("'climate.ac': st('cool', {temperature: 22})")
 
     # Home: lights and the two-tap door
     button("Lamp two").click(); assert calls() == ["homeassistant.toggle"]; has(card("Lights"), "Unavailable")

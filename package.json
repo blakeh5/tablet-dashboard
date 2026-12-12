@@ -1,6 +1,6 @@
 {
   "name": "tablet-dashboard",
-  "version": "0.12.3",
+  "version": "0.13.0",
   "private": true,
   "type": "module",
   "scripts": { "build": "node build.mjs", "test": "python3 test/run.py" }

@@ -1,0 +1,351 @@
+// Air con page: the air con itself and Smart AC on the left; both floor plans, each room's
+// airflow and the group controls on the right. Each part is its own card, so they can stack later.
+// It uses Home's air con, rooms, plans and comfort settings unless the page gives its own.
+
+const AIR_MODES = [['off', 'Off'], ['cool', 'Cool'], ['heat', 'Heat'], ['fan_only', 'Fan'], ['dry', 'Dry'], ['auto', 'Auto'], ['heat_cool', 'Auto']];
+const AIR_DOING = { cool: 'Cooling', heat: 'Heating', fan_only: 'Fan only', dry: 'Drying', auto: 'Auto', heat_cool: 'Auto' };
+const AIR_FANS = { low: 'Low', medium: 'Med', middle: 'Med', high: 'High', auto: 'Auto' };
+const AIR_TIMERS = [['30 min', 30], ['1 hour', 60], ['2 hours', 120], ['3 hours', 180]];
+const AIR_WAIT = 8000; // how long a change shows before giving way to what the device reports
+
+// "7:01 PM" as Smart AC writes it, in the dashboard's own style.
+const airClock = (text) => String(text || '').replace(/\s*([AP])M$/i, (m, x) => ` ${x.toLowerCase()}m`);
+
+// A choice shows as made straight away, then gives way to the device once it agrees or the wait is over.
+function airPending(changed) {
+  let value = null;
+  let was;
+  let seen;
+  let timer = 0;
+  return {
+    // The pressed value shows until Home Assistant reports it, reports something new, or the wait runs out.
+    get: (real) => {
+      seen = real;
+      if (value != null && (value === real || real !== was)) { value = null; clearTimeout(timer); }
+      return value ?? real;
+    },
+    set(v) {
+      value = v;
+      was = seen;
+      clearTimeout(timer);
+      timer = setTimeout(() => { value = null; changed(); }, AIR_WAIT);
+      changed();
+    },
+  };
+}
+
+// A bar to drag or tap for an airflow percentage, in steps of 5. It is sent when the finger lifts.
+function airBar(app, label, { read, send, enabled }) {
+  const fill = h('i', {});
+  const text = h('span', {});
+  const el = h('div', { class: 'air-bar', role: 'slider', tabindex: '0', 'aria-label': `${label} airflow`, 'aria-valuemin': '0', 'aria-valuemax': '100' }, fill, text);
+  let wanted = null;
+  let timer = 0;
+  let dragging = false;
+  const at = (e) => {
+    const box = el.getBoundingClientRect();
+    return Math.max(0, Math.min(100, Math.round(((e.clientX - box.left) / box.width) * 20) * 5));
+  };
+  const hold = () => { clearTimeout(timer); timer = setTimeout(() => { wanted = null; update(); }, AIR_WAIT); };
+  const go = () => { const v = wanted; hold(); send(v); update(); };
+  el.addEventListener('pointerdown', (e) => {
+    if (!enabled()) return;
+    dragging = true;
+    el.setPointerCapture?.(e.pointerId);
+    clearTimeout(timer);
+    wanted = at(e);
+    haptic(app.host);
+    update();
+  });
+  el.addEventListener('pointermove', (e) => { if (dragging) { wanted = at(e); update(); } });
+  el.addEventListener('pointerup', () => { if (dragging) { dragging = false; go(); } });
+  el.addEventListener('pointercancel', () => { dragging = false; wanted = null; update(); });
+  el.addEventListener('keydown', (e) => {
+    const by = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5 }[e.key];
+    if (!by || !enabled()) return;
+    e.preventDefault();
+    wanted = Math.max(0, Math.min(100, (wanted ?? read() ?? 0) + by));
+    clearTimeout(timer);
+    timer = setTimeout(go, 900);
+    update();
+  });
+  function update(word) {
+    const value = wanted ?? read();
+    setStyle(fill, 'width', `${value ?? 0}%`);
+    setText(text, value == null ? '–' : word ? `${word}, ${value}%` : `${value}%`);
+    setAttr(el, 'aria-valuenow', value ?? 0);
+    setAttr(el, 'aria-disabled', !enabled());
+  }
+  return { el, update, busy: () => wanted != null };
+}
+
+function airconPage(app, page, settings) {
+  const home = app.config.pages.home || {};
+  const homeAc = home.aircon || {};
+  const entity = settings.entity || homeAc.entity;
+  if (!entity) return basicPage(app, page, settings);
+  const smart = settings.smart || homeAc.smart || null;
+  const houseTemp = settings.temperature || homeAc.temperature;
+  const outsideId = settings.outside || home.weather;
+  const allRooms = settings.rooms || home.rooms || {};
+  const plans = settings.plans || home.plans || {};
+  const comfort = settings.comfort ?? home.comfort;
+  const target = { entity_id: entity };
+  const ac = () => app.hass.states[entity];
+  const ready = () => app.connected && !problem(app.hass, entity);
+
+  // ---- Smart AC
+  const smartOn = () => Boolean(smart) && app.hass.states[smart.enabled]?.state === 'on';
+  const pausedUntil = () => {
+    const t = app.hass.states[smart?.paused_until]?.attributes.timestamp * 1000;
+    return t > Date.now() ? new Date(t) : null;
+  };
+  // Like Home: a change to the air con itself pauses Smart AC first. Rooms never do: Home Assistant
+  // notices a room changed by hand and leaves just that room alone for a while.
+  const change = (step) => runFor(app, 'Air con', [...(smartOn() ? asList(smart.pause) : []), step]);
+
+  // ---- The air con
+  const outside = h('span', { class: 'card-note' });
+  const status = h('div', { class: 'air-status' });
+  const house = historyTap(app, houseTemp, { class: 'air-house', 'aria-label': 'House temperature history' });
+  const goal = historyTap(app, entity, { class: 'air-goal', 'aria-label': 'Air con history' });
+  const step = createStepper({
+    read: () => ac()?.attributes.temperature,
+    limits: () => [ac()?.attributes.min_temp ?? 16, ac()?.attributes.max_temp ?? 30],
+    send: (value) => change({ action: 'climate.set_temperature', target, data: { temperature: value } }),
+    changed: () => update(), wait: 900,
+  });
+  const by = () => ac()?.attributes.target_temp_step || 1;
+  const cooler = pushButton({ class: 'air-step', 'aria-label': 'Cooler' }, () => step.press(-by()), '−');
+  const warmer = pushButton({ class: 'air-step', 'aria-label': 'Warmer' }, () => step.press(by()), '+');
+
+  const mode = airPending(() => update());
+  const fan = airPending(() => update());
+  const modeBox = h('div', { class: 'air-btns air-three' });
+  const fanBox = h('div', { class: 'air-btns air-four' });
+  let modesDrawn = '';
+  let fansDrawn = '';
+  let modeButtons = [];
+  let fanButtons = [];
+  const setMode = (m) => {
+    mode.set(m);
+    change({ action: 'climate.set_hvac_mode', target, data: { hvac_mode: m } });
+  };
+  const setFan = (f) => {
+    fan.set(f);
+    change({ action: 'climate.set_fan_mode', target, data: { fan_mode: f } });
+  };
+
+  // The off timer: a Home Assistant timer that an automation of the house's own turns the air con off with.
+  const timerId = settings.timer;
+  const timerButtons = AIR_TIMERS.map(([name, minutes]) => pushButton({ 'data-minutes': minutes }, () => runFor(app, 'Off timer',
+    [{ action: 'timer.start', target: { entity_id: timerId }, data: { duration: `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}:00` } }]), name));
+  const timerText = h('span', {});
+  const timerCancel = pushButton({}, () => runFor(app, 'Off timer', [{ action: 'timer.cancel', target: { entity_id: timerId } }]), 'Cancel');
+  const timerRow = h('div', { class: 'air-timer', hidden: '' }, timerText, timerCancel);
+  const timerBox = h('div', { class: 'air-btns air-four' }, timerButtons);
+  const timerPart = timerId ? h('div', {}, h('p', { class: 'air-label' }, 'Turn off'), timerBox, timerRow) : null;
+  if (timerId) holdHistory(timerRow, timerId);
+
+  const smartTitle = h('b', {});
+  const smartButton = pushButton({}, () => runFor(app, 'Smart AC', asList(pausedUntil() ? smart.resume : smart.pause)));
+  const smartLine = h('p', {});
+  const smartBox = smart ? h('div', { class: 'air-smart' }, h('div', { class: 'air-smart-top' }, smartTitle, smartButton), smartLine) : null;
+  if (smart) holdHistory(smartTitle.parentElement, smart.enabled);
+
+  const acCard = h('section', { class: 'card air-card air-ac', 'aria-label': 'Air con' },
+    h('div', { class: 'card-head' }, h('h2', {}, 'Air con'), outside),
+    status,
+    h('div', { class: 'air-target' }, cooler, h('div', { class: 'air-goalbox' }, goal, house), warmer),
+    h('div', {}, h('p', { class: 'air-label' }, 'Mode'), modeBox),
+    h('div', {}, h('p', { class: 'air-label' }, 'Fan'), fanBox),
+    timerPart, smartBox);
+
+  // What Smart AC would do, from its plan sensor, in one line.
+  function planLine(paused) {
+    const attrs = app.hass.states[smart.plan]?.attributes;
+    const plan = attrs?.plan;
+    if (!plan) return '';
+    const what = plan.mode === 'off' || !plan.mode ? 'the AC off'
+      : plan.mode === 'cool' ? `to cool to ${plan.setpoint}°` : plan.mode === 'heat' ? `to heat to ${plan.setpoint}°` : `the AC on ${MODES[plan.mode] || plan.mode}`;
+    const why = plan.reason ? `: ${plan.reason}` : '';
+    const energy = attrs.energy;
+    const battery = energy?.proj_pct != null ? `, with the battery at ${Math.round(energy.proj_pct)}% by ${energy.proj_at || 'sunset'}` : '';
+    const tier = energy?.tier || plan.tier;
+    return `${paused ? 'When it takes over, it wants' : 'It wants'} ${what}${why}.${tier ? ` Energy is ${tier}${battery}.` : ''}`;
+  }
+
+  // ---- Rooms
+  const floors = ['down', 'up'].filter((f) => allRooms[f]?.length);
+  const rooms = floors.flatMap((f) => allRooms[f]);
+  const zoneOff = (room) => {
+    const zone = room.zone && app.hass.states[room.zone];
+    if (zone) return zone.state === 'off';
+    const pos = room.damper && app.hass.states[room.damper]?.attributes.current_position;
+    return pos != null && pos === 0;
+  };
+  const tiles = rooms.map((room) => {
+    const temp = historyTap(app, room.temperature, { class: 'air-room-temp', 'aria-label': `${room.name} temperature history` });
+    const onOff = pushButton({ class: 'air-onoff', 'aria-label': `${room.name} on or off` }, () => {
+      const zone = app.hass.states[room.zone];
+      const off = zone.state === 'off';
+      const on = (zone.attributes.hvac_modes || []).find((m) => m !== 'off') || 'fan_only';
+      zonePending.set(off ? on : 'off');
+      runFor(app, room.name, [{ action: 'climate.set_hvac_mode', target: { entity_id: room.zone }, data: { hvac_mode: off ? on : 'off' } }]);
+    });
+    const zonePending = airPending(() => update());
+    const note = h('em', {});
+    const bar = airBar(app, room.name, {
+      read: () => app.hass.states[room.damper]?.attributes.current_position ?? null,
+      enabled: () => Boolean(room.damper) && app.connected && !problem(app.hass, room.damper),
+      send: (position) => runFor(app, room.name, [{ action: 'cover.set_cover_position', target: { entity_id: room.damper }, data: { position } }]),
+    });
+    const el = h('div', { class: 'air-room' }, h('div', { class: 'air-room-top' }, h('b', {}, room.name), temp), bar.el, h('div', { class: 'air-room-foot' }, room.zone ? onOff : h('span', {}), note));
+    holdHistory(onOff, room.zone);
+    function update() {
+      const { hass } = app;
+      const t = roomTemperature(hass, room);
+      const look = roomOutline(t, comfortBand(comfort));
+      setText(temp, t != null ? `${t.toFixed(1)}°` : room.temperature ? (problem(hass, room.temperature) || 'No reading') : 'No sensor');
+      setAttr(temp, 'data-none', t == null);
+      setStyle(el, 'boxShadow', look ? `inset 0 0 0 ${Math.max(2, look.width)}px ${look.colour}` : '');
+      const zone = room.zone && hass.states[room.zone];
+      const state = zone ? zonePending.get(zone.state) : null;
+      const on = zone ? state !== 'off' : !zoneOff(room);
+      setAttr(el, 'data-on', on);
+      setText(onOff, on ? 'On' : 'Off');
+      setAttr(onOff, 'aria-pressed', on);
+      setAttr(onOff, 'aria-disabled', !zone || !app.connected || zone.state === 'unavailable');
+      bar.update(on ? '' : 'Off');
+      // Smart AC leaves a damper alone for a while once it has been changed by hand.
+      let words = '';
+      if (smart && smartOn()) {
+        if (room.smart === false) words = 'Smart AC leaves it alone';
+        else {
+          const name = String(room.smart_name || room.name).toLowerCase();
+          const held = asList(hass.states[smart.control]?.attributes.damper_holds).find((x) => String(x?.zone).toLowerCase() === name);
+          if (held) words = `Yours until ${airClock(held.until)}`;
+        }
+      }
+      setText(note, words);
+    }
+    return { room, el, update };
+  });
+  const tileOf = new Map(tiles.map((t) => [t.room, t]));
+  const flash = (room) => {
+    const tile = tileOf.get(room)?.el;
+    if (!tile) return;
+    tile.classList.remove('air-flash');
+    void tile.offsetWidth;
+    tile.classList.add('air-flash');
+  };
+  const plansDrawn = floors.map((f) => createFloorPlan(app, f === 'up' ? 'Upstairs' : 'Downstairs', allRooms[f], plans[f], { comfort, tap: flash, isOff: zoneOff }));
+  const key = (cls, text) => h('span', { class: `key ${cls}` }, h('i', {}), text);
+  const planCard = plansDrawn.length ? h('section', { class: 'card air-card air-plans', 'aria-label': 'Floor plans' },
+    h('div', { class: 'card-head' }, h('h2', {}, 'Rooms'), h('span', { class: 'card-note air-keys' }, key('cool', 'Cooler'), key('comfy', 'On target'), key('warm', 'Warmer'), key('off', 'Off'))),
+    h('div', { class: 'plans' }, plansDrawn.map((p) => p.el))) : null;
+  const roomCard = tiles.length ? h('section', { class: 'card air-card', 'aria-label': 'Airflow' },
+    h('div', { class: 'card-head' }, h('h2', {}, 'Airflow'), h('span', { class: 'card-note' }, 'Drag a bar to set a room\'s airflow')),
+    h('div', { class: 'air-rooms' }, tiles.map((t) => t.el))) : null;
+
+  // ---- Groups: cover groups that move several dampers at once.
+  const groups = asList(settings.groups).map((g) => {
+    const count = h('small', {});
+    const bar = airBar(app, g.name, {
+      read: () => app.hass.states[g.entity]?.attributes.current_position ?? null,
+      enabled: () => app.connected && !problem(app.hass, g.entity),
+      send: (position) => runFor(app, g.name, [{ action: 'cover.set_cover_position', target: { entity_id: g.entity }, data: { position } }]),
+    });
+    const el = h('div', { class: 'air-group' }, h('b', {}, g.name, count), bar.el);
+    return {
+      el,
+      update() {
+        const n = asList(app.hass.states[g.entity]?.attributes.entity_id).length;
+        setText(count, n ? `${n} rooms` : '');
+        bar.update();
+      },
+    };
+  });
+  const groupCard = groups.length ? h('section', { class: 'card air-card', 'aria-label': 'Groups' },
+    h('div', { class: 'card-head' }, h('h2', {}, 'Groups'), h('span', { class: 'card-note' }, 'Sets every room in the group')),
+    h('div', { class: 'air-groups' }, groups.map((g) => g.el))) : null;
+
+  function update() {
+    const { hass } = app;
+    const bad = problem(hass, entity);
+    const real = bad ? 'off' : ac().state;
+    const now = mode.get(real);
+    const running = !bad && now !== 'off';
+    const attrs = bad ? {} : ac().attributes;
+
+    // Outside: a sensor's value, or a weather entity's temperature.
+    const out = outsideId ? (outsideId.startsWith('weather.') ? hass.states[outsideId]?.attributes.temperature : numberOf(hass, outsideId)) : null;
+    setText(outside, out == null || Number.isNaN(Number(out)) ? '' : `Outside ${Math.round(Number(out))}°`);
+    const fanNow = fan.get(attrs.fan_mode);
+    setText(status, bad || (!running ? 'Off' : `${AIR_DOING[now] || MODES[now] || now} to ${step.value() ?? '–'}°${fanNow ? `, fan ${(AIR_FANS[fanNow] === 'Med' ? 'medium' : (AIR_FANS[fanNow] || fanNow).toLowerCase())}` : ''}`));
+    setAttr(status, 'data-running', running);
+    setText(goal, bad ? '–' : `${step.value() ?? '–'}°`);
+    setText(house, houseTemp ? `House ${degrees(numberOf(hass, houseTemp))}` : '');
+    setAttr(acCard, 'data-off', !running);
+    for (const b of [cooler, warmer]) setAttr(b, 'aria-disabled', !running || !ready() || step.value() == null);
+
+    // Modes and fan speeds as the air con offers them.
+    const has = attrs.hvac_modes || [];
+    const offered = AIR_MODES.filter(([m]) => has.includes(m) && !(m === 'heat_cool' && has.includes('auto')));
+    const modeKey = offered.map(([m]) => m).join();
+    if (modeKey !== modesDrawn) {
+      modesDrawn = modeKey;
+      modeButtons = offered.map(([m, name]) => pushButton({ 'data-mode': m }, () => setMode(m), name));
+      modeBox.replaceChildren(...modeButtons);
+    }
+    for (const b of modeButtons) {
+      setAttr(b, 'aria-pressed', b.dataset.mode === now);
+      setAttr(b, 'aria-disabled', !ready());
+    }
+    const fans = attrs.fan_modes || [];
+    if (fans.join() !== fansDrawn) {
+      fansDrawn = fans.join();
+      fanButtons = fans.map((f) => pushButton({ 'data-fan': f, 'aria-label': `Fan ${f}` }, () => setFan(f), AIR_FANS[f] || f.charAt(0).toUpperCase() + f.slice(1)));
+      fanBox.replaceChildren(...fanButtons);
+      fanBox.hidden = !fans.length;
+    }
+    for (const b of fanButtons) {
+      setAttr(b, 'aria-pressed', running && b.dataset.fan === fanNow);
+      setAttr(b, 'aria-disabled', !running || !ready());
+    }
+
+    if (timerId) {
+      const timer = hass.states[timerId];
+      const ends = timer?.state === 'active' ? new Date(timer.attributes.finishes_at) : null;
+      const set = ends && !Number.isNaN(ends.getTime());
+      timerBox.hidden = Boolean(set);
+      timerRow.hidden = !set;
+      if (set) setText(timerText, `Turns off at ${formatTime(ends)}`);
+      for (const b of timerButtons) setAttr(b, 'aria-disabled', !running || !app.connected || Boolean(problem(hass, timerId)));
+      setAttr(timerCancel, 'aria-disabled', !app.connected);
+    }
+
+    if (smart) {
+      const on = smartOn();
+      const until = on ? pausedUntil() : null;
+      setAttr(smartBox, 'data-smart', !on ? 'off' : until ? 'paused' : 'on');
+      setText(smartTitle, !on ? 'Smart AC off' : until ? `Paused until ${formatTime(until)}` : 'Smart AC in control');
+      smartButton.hidden = !on;
+      setText(smartButton, until ? 'Hand back now' : 'Pause');
+      setAttr(smartButton, 'aria-disabled', !app.connected);
+      setText(smartLine, on ? planLine(Boolean(until)) : 'The air con only changes when you change it.');
+    }
+
+    tiles.forEach((t) => t.update());
+    plansDrawn.forEach((p) => p.update());
+    groups.forEach((g) => g.update());
+  }
+
+  const right = h('div', { class: 'air-right' }, planCard, roomCard, groupCard);
+  return {
+    el: h('section', { class: 'page air', 'aria-label': page.name }, acCard, right),
+    update,
+    show() { plansDrawn.forEach((p) => p.show()); },
+    hide() { plansDrawn.forEach((p) => p.hide()); },
+  };
+}

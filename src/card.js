@@ -46,6 +46,22 @@ function checkWeather(weather, fail) {
   for (const c of chips || []) if (c.kind && !CHIP_KINDS.includes(c.kind)) fail(`weather: chip kind "${c.kind}" is unknown. Use: ${CHIP_KINDS.join(', ')}`);
 }
 
+function checkAircon(air, fail) {
+  for (const key of ['entity', 'temperature', 'outside', 'timer']) if (air[key] != null && typeof air[key] !== 'string') fail(`aircon: "${key}" must be an entity`);
+  if (air.smart) {
+    for (const key of ['enabled', 'paused_until', 'pause', 'resume']) if (!air.smart[key]) fail(`aircon: "smart" needs "${key}"`);
+    for (const key of ['control', 'plan']) if (air.smart[key] != null && typeof air.smart[key] !== 'string') fail(`aircon: smart "${key}" must be an entity`);
+  }
+  if (air.groups && (!Array.isArray(air.groups) || air.groups.some((g) => !g?.name || typeof g.entity !== 'string'))) fail('aircon: "groups" must be a list, each with a "name" and "entity"');
+}
+
+function checkRoomControls(rooms, where, fail) {
+  for (const room of ['up', 'down'].flatMap((f) => asList(rooms?.[f]))) {
+    for (const key of ['zone', 'damper', 'smart_name']) if (room?.[key] != null && typeof room[key] !== 'string') fail(`${where}: room "${room.name}": "${key}" must be ${key === 'smart_name' ? 'a name' : 'an entity'}`);
+    if (room?.smart != null && room.smart !== false) fail(`${where}: room "${room.name}": "smart" can only be false`);
+  }
+}
+
 // The Weather page and its side button work from Home's weather settings until it has its own.
 function withWeather(pages) {
   const entity = pages.weather?.weather || pages.home?.weather;
@@ -77,6 +93,8 @@ function checkConfig(config) {
     }
     if (id === 'energy' && page) checkEnergy(page, fail);
     if (id === 'weather' && page) checkWeather(page, fail);
+    if (id === 'aircon' && page) checkAircon(page, fail);
+    if ((id === 'aircon' || id === 'home') && page?.rooms) checkRoomControls(page.rooms, id, fail);
     const grouped = id === 'lights' ? page?.groups : null;
     if (grouped && (!Array.isArray(grouped) || grouped.some((g) => !g?.name || !Array.isArray(g.tiles)))) fail('lights: "groups" must be a list, each with a "name" and "tiles"');
     const roomTiles = (grouped || []).flatMap((g) => g.tiles);

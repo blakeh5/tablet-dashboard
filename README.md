@@ -159,6 +159,32 @@ The page works with no extra settings: it uses the calendar from its `status`, t
 
 Events with no name, and holidays, go in an "Other" row. Tap a day or an event to read it in full. Month shows four weeks from this Monday.
 
+### Air con
+Works with no settings of its own: it uses the Home `aircon`, `rooms`, `plans` and `comfort`, and the Home `weather` for the outside temperature. Tap a room on Home, or the side button, to open it. Everything below is optional, and replaces the Home setting of the same name.
+```yaml
+  aircon:
+    status: { type: value, entity: sensor.example_temperature, unit: "°" }
+    temperature: sensor.example_house     # the reading beside the target
+    outside: sensor.example_outside       # or a weather entity
+    timer: timer.example_ac_off           # Turn off: starts this timer; an automation of your own turns the air con off when it finishes
+    smart:                                # as Home's, and optionally:
+      enabled: input_boolean.example
+      paused_until: input_datetime.example
+      pause: { action: script.pause }
+      resume: { action: script.resume }
+      control: sensor.example_control     # damper_holds: [{ zone, until }] shows "Yours until" on a room
+      plan: sensor.example_plan           # plan: { mode, setpoint, reason }, energy: { tier, proj_pct, proj_at }
+    groups:                               # bars that set every room in a group
+      - { name: Upstairs, entity: cover.example_upstairs }
+```
+Rooms take two more settings for this page: `smart_name`, when the automatic control calls the room something else, and `smart: false`, for a room it never touches.
+
+**Air con** has the target with − and +, the mode and fan buttons, the off timer and the Smart AC box. Any change here pauses Smart AC first, as on Home. The box says what Smart AC would do and why, and Pause or Hand back now.
+
+**Rooms** shows the floor plans as on Home, with rooms whose zone is off dashed. Tap a room to find its tile below.
+
+**Airflow** has a tile per room with a zone or damper: its temperature (tap for history), a bar for its damper (drag or tap, in 5% steps; sent when you let go) and On or Off for its zone. Changing a damper never pauses Smart AC; a room it has handed to you says "Yours until".
+
 ### Energy
 Uses the power sensors, pictures and weather from the Home settings. **Play day** replays the day from Home Assistant's 5-minute statistics, so the Home power sensors and battery level need a state class. On the house picture the dots move at a speed set by the power on each line (faster for more kW), the lines meet in the middle of the garage door (solar from above, house to the left, battery to the right through the inverter, grid down and under the driveway to the street), and the battery stands on the ground under the inverter. Its five white sections each stand for 20% and take on a soft wash as it charges (green from 50%, amber from 20%, red below), with the light strip in the same colour. Tap the battery for its history. Everything below is optional.
 ```yaml

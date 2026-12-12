@@ -1,5 +1,5 @@
 // Floor plans: each room outlined by how its temperature sits against the comfortable band, with a glow where a light is on.
-// Built to be shared: Home shows both floors small; a later Air con page can show them large.
+// Built to be shared: Home shows both floors small; the Air con page shows them larger.
 
 // How a room's outline looks for a temperature against the comfortable band, [low, high].
 // Inside the band it is on target: a thin, faint green. Outside it turns blue (cooler) or orange
@@ -45,7 +45,8 @@ function roomTemperature(hass, room) {
 function planRoom(app, room, options) {
   const temp = h('span', { class: 'plan-temp' });
   const edge = svg('polygon', { class: 'plan-edge', 'vector-effect': 'non-scaling-stroke' });
-  const el = h('button', { class: 'plan-room', type: 'button', 'aria-label': room.name, onclick: () => app.open(options.open || 'aircon') },
+  // On Home a room opens the Air con page; the Air con page gives its own `tap`.
+  const el = h('button', { class: 'plan-room', type: 'button', 'aria-label': room.name, onclick: () => (options.tap ? options.tap(room) : app.open(options.open || 'aircon')) },
     svg('svg', { class: 'plan-outline', viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, edge),
     h('span', { class: 'plan-name' }, room.name), temp);
   const shape = options.placed ? roomShape(room.plan) : null;
@@ -69,9 +70,12 @@ function planRoom(app, room, options) {
       const { hass } = app;
       const t = roomTemperature(hass, room);
       const look = roomOutline(t, comfortBand(options.comfort));
+      // A room whose air con zone is off has a dashed outline, grey when it has no temperature.
+      const off = Boolean(options.isOff?.(room));
       setText(temp, t == null ? '' : `${t.toFixed(1)}°`);
       // Twice the width, since the outer half of the line is cut off at the room's edge.
-      setAttr(edge, 'style', look ? `stroke:${look.colour};stroke-opacity:${look.alpha.toFixed(2)};stroke-width:${look.width * 2}px` : 'stroke:none');
+      setAttr(edge, 'style', look ? `stroke:${look.colour};stroke-opacity:${look.alpha.toFixed(2)};stroke-width:${look.width * 2}px` : off ? 'stroke:#8a98a8;stroke-opacity:.85;stroke-width:4px' : 'stroke:none');
+      setAttr(el, 'data-off', off);
       setAttr(el, 'data-look', look?.word || '');
       setAttr(el, 'data-lit', asList(room.lights).some((id) => hass.states[id]?.state === 'on'));
     },
