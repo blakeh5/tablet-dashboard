@@ -70,8 +70,9 @@ function planRoom(app, room, options) {
       const { hass } = app;
       const t = roomTemperature(hass, room);
       const look = roomOutline(t, comfortBand(options.comfort));
-      // A room whose air con zone is off has a dashed outline, grey when it has no temperature.
-      const off = Boolean(options.isOff?.(room));
+      // A room whose air con zone is off has a dashed outline, grey when its sensor gives no reading.
+      // A room with no temperature sensor at all has no outline.
+      const off = Boolean(room.temperature && options.isOff?.(room));
       setText(temp, t == null ? '' : `${t.toFixed(1)}°`);
       // Twice the width, since the outer half of the line is cut off at the room's edge.
       setAttr(edge, 'style', look ? `stroke:${look.colour};stroke-opacity:${look.alpha.toFixed(2)};stroke-width:${look.width * 2}px` : off ? 'stroke:#8a98a8;stroke-opacity:.85;stroke-width:4px' : 'stroke:none');

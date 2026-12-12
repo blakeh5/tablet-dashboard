@@ -72,7 +72,7 @@ function airBar(app, label, { read, send, enabled }) {
   function update(word) {
     const value = wanted ?? read();
     setStyle(fill, 'width', `${value ?? 0}%`);
-    setText(text, value == null ? '–' : word ? `${word}, ${value}%` : `${value}%`);
+    setText(text, word || (value == null ? '–' : `${value}%`));
     setAttr(el, 'aria-valuenow', value ?? 0);
     setAttr(el, 'aria-disabled', !enabled());
   }
@@ -206,7 +206,7 @@ function airconPage(app, page, settings) {
       const { hass } = app;
       const t = roomTemperature(hass, room);
       const look = roomOutline(t, comfortBand(comfort));
-      setText(temp, t != null ? `${t.toFixed(1)}°` : room.temperature ? (problem(hass, room.temperature) || 'No reading') : 'No sensor');
+      setText(temp, t != null ? `${t.toFixed(1)}°` : room.temperature ? (problem(hass, room.temperature) || 'No reading') : '');
       setAttr(temp, 'data-none', t == null);
       setStyle(el, 'boxShadow', look ? `inset 0 0 0 ${Math.max(2, look.width)}px ${look.colour}` : '');
       const zone = room.zone && hass.states[room.zone];
