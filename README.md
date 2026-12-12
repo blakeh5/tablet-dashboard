@@ -105,10 +105,12 @@ Every part is optional. A part without settings says "Not set up".
     calendar: calendar.example
     camera: camera.example
     camera_seconds: 10
+    camera_card: { type: custom:webrtc-camera, entity: camera.example }   # optional: another card for the live video
+    alarm: true                           # optional: show the alarm button under the camera
     door: { name: Garage door, confirm: true, tap: { action: button.press, target: { entity_id: button.example } } }
 ```
 
-The front door card plays the `camera`'s live video, using Home Assistant's own player (loaded for it even when no other card on the dashboard uses it). Until the video starts, or if the camera has none, it shows a still picture every `camera_seconds`. Set `camera_live: false` to show only the stills.
+The front door card plays the `camera`'s live video through Home Assistant's own picture card in live view, laid over a still picture that refreshes every `camera_seconds` until the video is up. To use another card for the video, give its settings as `camera_card` (for example `{ type: custom:webrtc-camera, entity: camera.example }` from the WebRTC Camera integration). Set `camera_live: false` to show only the stills. The alarm button under the picture shows only with `alarm: true`, and uses the Cameras page's alarm entity.
 
 The music card only shows while one of the `players` is playing, as a strip along the bottom of the house picture. It stays for a minute after Pause is tapped on it. `start` is accepted but not shown.
 

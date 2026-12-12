@@ -45,7 +45,7 @@ SETUP = """() => {
   const step = (action) => ({ action });
   window.config = { type: 'custom:tablet-dashboard', idle_minutes: 5, advice: { entity: 'sensor.advice', battery_kwh: 20, states: { use_freely: { label: 'Use freely', colour: 'green' },
     on_track: { label: 'On track', colour: 'neutral' }, go_easy: { label: 'Go easy', colour: 'amber' }, on_grid: { label: 'On grid', colour: 'red' } } }, people: { Alex: '#a9ceff', Sam: '#ffb3e3', Jo: '#a5e6c4' }, pages: {
-    home: { status: { type: 'clock' }, weather: 'weather.now', forecast: 'weather.now', calendar: 'calendar.a', camera: 'camera.a',
+    home: { status: { type: 'clock' }, weather: 'weather.now', forecast: 'weather.now', calendar: 'calendar.a', camera: 'camera.a', alarm: true,
       pictures: { day: 'media-source://media_source/local/day.webp', night: 'media-source://media_source/local/night.webp', wet: 'media-source://media_source/local/night-wet.webp' },
       energy: { solar: 'sensor.pv', load: 'sensor.load', buy: 'sensor.buy', sell: 'sensor.sell', charge: 'sensor.in', discharge: 'sensor.out', battery: 'sensor.soc' },
       front_lights: { left_up: 'light.p1', left_down: 'light.p2', right_up: 'light.p2', right_down: 'light.p1', strip: 'light.strip', plants: 'light.a' },

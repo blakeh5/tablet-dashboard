@@ -477,40 +477,40 @@ function doorCard(app, settings) {
   let picture = h('img', { alt: '', draggable: 'false' });
   let loader = h('img', { alt: '', draggable: 'false' });
   const frame = h('span', { class: 'fill' });
-  const note = h('span', { class: 'camera-note' }, settings.camera ? 'Loading' : 'Camera not set up');
+  const note = h('span', { class: 'camera-note' }, settings.camera || settings.camera_card ? 'Loading' : 'Camera not set up');
   let taken = 0;
-  let stream = null; // Home Assistant's own live video element, while it is showing
+  let live = null; // the Home Assistant card showing the live video, while it shows
 
-  // Live video where Home Assistant can supply it, which is smooth; the stills below are the fallback
-  // until it is ready. Home Assistant only loads its video player when a card of its own needs it,
-  // so ask for a camera card first, which brings the player in.
+  // Live video comes from a Home Assistant card placed over the stills: its own picture card in live
+  // view, or the card given by `camera_card` (such as a WebRTC camera card). It plays just as it would on
+  // any Home Assistant dashboard. The stills carry on underneath until it's up, and if it can't be made.
+  const liveConfig = settings.camera_card || (settings.camera && settings.camera_live !== false ? {
+    type: 'picture-entity', entity: settings.camera, camera_view: 'live', show_name: false, show_state: false,
+    fit_mode: 'contain', tap_action: { action: 'none' }, hold_action: { action: 'none' },
+  } : null);
+  const liveBox = h('span', { class: 'camera-live' });
+  let making = false;
   async function startLive() {
-    if (settings.camera_live === false || stream || !settings.camera) return;
-    if (!customElements.get('ha-camera-stream')) {
-      try {
-        const helpers = await window.loadCardHelpers?.();
-        helpers?.createCardElement({ type: 'picture-entity', entity: settings.camera, camera_view: 'live', show_name: false, show_state: false });
-      } catch { /* the stills carry on */ }
-    }
-    await customElements.whenDefined('ha-camera-stream'); // stills show until then, however long
-    if (stream || !shown) return;
-    const el = document.createElement('ha-camera-stream');
-    el.className = 'fill';
-    el.muted = true;
-    el.controls = false;
-    el.fitMode = 'contain';
-    el.hass = app.hass;
-    el.stateObj = app.hass.states[settings.camera];
-    stream = el;
-    poll.stop();
-    frame.replaceChildren(el);
-    taken = Date.now();
-    update();
+    if (!liveConfig || live || making) return;
+    making = true;
+    try {
+      const helpers = await window.loadCardHelpers?.();
+      if (!helpers || !shown || live) return;
+      const el = helpers.createCardElement(liveConfig);
+      el.hass = app.hass;
+      live = el;
+      liveBox.replaceChildren(el);
+      poll.stop();
+      taken = Date.now();
+      update();
+    } catch (err) {
+      console.warn('Tablet Dashboard: camera card', err);
+    } finally { making = false; }
   }
   function stopLive() {
-    if (!stream) return;
-    stream.remove();
-    stream = null;
+    if (!live) return;
+    liveBox.replaceChildren();
+    live = null;
   }
   let shown = false;
 
@@ -531,20 +531,16 @@ function doorCard(app, settings) {
     return ok;
   }, (settings.camera_seconds ?? 10) * 1000, (settings.camera_seconds ?? 10) * 1000);
 
-  const alarm = app.config.pages.cameras?.status?.entity;
+  // The alarm button shows only with `alarm: true`; it can stay off until the alarm is in use.
+  const alarm = settings.alarm === true ? app.config.pages.cameras?.status?.entity : null;
   const alarmText = h('span', {});
   const alarmButton = h('button', { class: 'alarm', type: 'button', onclick: () => app.open('cameras') }, h('span', {}, 'Alarm'), alarmText);
   holdHistory(alarmButton, alarm);
   const door = settings.door ? createTile(app, settings.door, 'fav') : null;
 
   function update() {
-    if (stream) {
-      stream.hass = app.hass;
-      // A new state object only when the camera's own state changes, so the video isn't restarted.
-      if (stream.stateObj !== app.hass.states[settings.camera]) stream.stateObj = app.hass.states[settings.camera];
-      taken = Date.now();
-    }
-    if (settings.camera) {
+    if (live) { live.hass = app.hass; taken = Date.now(); }
+    if (settings.camera || live) {
       const old = Date.now() - taken > 60000;
       note.hidden = !old;
       if (old) setText(note, taken ? `Picture from ${formatTime(new Date(taken))}` : problem(app.hass, settings.camera) || 'No picture yet');
@@ -557,10 +553,10 @@ function doorCard(app, settings) {
   }
   return {
     el: h('section', { class: 'card door', 'aria-label': 'Front door' },
-      h('button', { class: 'camera', type: 'button', 'aria-label': 'Front door camera, open Cameras', onclick: () => app.open('cameras') }, frame, note),
+      h('button', { class: 'camera', type: 'button', 'aria-label': 'Front door camera, open Cameras', onclick: () => app.open('cameras') }, frame, liveBox, note),
       h('div', { class: 'door-buttons' }, door?.el, alarm ? alarmButton : null)),
     update,
-    show() { shown = true; if (settings.camera) { poll.start(); startLive(); } },
+    show() { shown = true; if (settings.camera) poll.start(); startLive(); },
     hide() { shown = false; poll.stop(); stopLive(); door?.stop(); },
   };
 }
