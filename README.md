@@ -185,7 +185,7 @@ Rooms take two more settings for this page: `smart_name`, when the automatic con
 
 **Rooms** shows the floor plans as on Home, with rooms whose zone is off dashed (rooms with no sensor have no outline). Tap a room to find its tile below.
 
-**Airflow** has a tile per room with a zone or damper: its temperature (tap for history; blank with no sensor), a bar for its damper (drag or tap, in 5% steps; sent when you let go) and On or Off for its zone. Changing a damper never pauses Smart AC; a room it has handed to you says "Yours until".
+**Airflow** has a tile per room with a zone or damper: its temperature (tap for history; blank with no sensor), and a bar for its damper (drag or tap, in 5% steps; sent when you let go). The bar also turns the room on and off: 0% turns its zone off, anything above turns it back on. Changing a damper never pauses Smart AC; a room it has handed to you says "Yours until".
 
 ### Energy
 Uses the power sensors, pictures and weather from the Home settings. **Play day** replays the day from Home Assistant's 5-minute statistics, so the Home power sensors and battery level need a state class. On the house picture the dots move at a speed set by the power on each line (faster for more kW), the lines meet in the middle of the garage door (solar from above, house to the left, battery to the right through the inverter, grid down and under the driveway to the street), and the battery stands on the ground under the inverter. Its five white sections each stand for 20% and take on a soft wash as it charges (green from 50%, amber from 20%, red below), with the light strip in the same colour. Tap the battery for its history. Everything below is optional.

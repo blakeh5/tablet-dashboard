@@ -72,7 +72,7 @@ function airBar(app, label, { read, send, enabled }) {
   function update(word) {
     const value = wanted ?? read();
     setStyle(fill, 'width', `${value ?? 0}%`);
-    setText(text, word || (value == null ? '–' : `${value}%`));
+    setText(text, value === 0 ? 'Off' : (wanted == null && word) || (value == null ? '–' : `${value}%`));
     setAttr(el, 'aria-valuenow', value ?? 0);
     setAttr(el, 'aria-disabled', !enabled());
   }
@@ -186,22 +186,25 @@ function airconPage(app, page, settings) {
   };
   const tiles = rooms.map((room) => {
     const temp = historyTap(app, room.temperature, { class: 'air-room-temp', 'aria-label': `${room.name} temperature history` });
-    const onOff = pushButton({ class: 'air-onoff', 'aria-label': `${room.name} on or off` }, () => {
-      const zone = app.hass.states[room.zone];
-      const off = zone.state === 'off';
-      const on = (zone.attributes.hvac_modes || []).find((m) => m !== 'off') || 'fan_only';
-      zonePending.set(off ? on : 'off');
-      runFor(app, room.name, [{ action: 'climate.set_hvac_mode', target: { entity_id: room.zone }, data: { hvac_mode: off ? on : 'off' } }]);
-    });
     const zonePending = airPending(() => update());
     const note = h('em', {});
     const bar = airBar(app, room.name, {
       read: () => app.hass.states[room.damper]?.attributes.current_position ?? null,
       enabled: () => Boolean(room.damper) && app.connected && !problem(app.hass, room.damper),
-      send: (position) => runFor(app, room.name, [{ action: 'cover.set_cover_position', target: { entity_id: room.damper }, data: { position } }]),
+      // The bar is the room's on and off too: 0% turns its zone off, anything above turns it back on.
+      send: (position) => {
+        const zone = room.zone && app.hass.states[room.zone];
+        const steps = [{ action: 'cover.set_cover_position', target: { entity_id: room.damper }, data: { position } }];
+        if (zone && zone.state !== 'unavailable') {
+          const isOff = zonePending.get(zone.state) === 'off';
+          const on = (zone.attributes.hvac_modes || []).find((m) => m !== 'off') || 'fan_only';
+          if (position === 0 && !isOff) { zonePending.set('off'); steps.push({ action: 'climate.set_hvac_mode', target: { entity_id: room.zone }, data: { hvac_mode: 'off' } }); }
+          if (position > 0 && isOff) { zonePending.set(on); steps.unshift({ action: 'climate.set_hvac_mode', target: { entity_id: room.zone }, data: { hvac_mode: on } }); }
+        }
+        runFor(app, room.name, steps);
+      },
     });
-    const el = h('div', { class: 'air-room' }, h('div', { class: 'air-room-top' }, h('b', {}, room.name), temp), bar.el, h('div', { class: 'air-room-foot' }, room.zone ? onOff : h('span', {}), note));
-    holdHistory(onOff, room.zone);
+    const el = h('div', { class: 'air-room' }, h('div', { class: 'air-room-top' }, h('b', {}, room.name), temp), bar.el, h('div', { class: 'air-room-foot' }, note));
     function update() {
       const { hass } = app;
       const t = roomTemperature(hass, room);
@@ -213,9 +216,6 @@ function airconPage(app, page, settings) {
       const state = zone ? zonePending.get(zone.state) : null;
       const on = zone ? state !== 'off' : !zoneOff(room);
       setAttr(el, 'data-on', on);
-      setText(onOff, on ? 'On' : 'Off');
-      setAttr(onOff, 'aria-pressed', on);
-      setAttr(onOff, 'aria-disabled', !zone || !app.connected || zone.state === 'unavailable');
       bar.update(on ? '' : 'Off');
       // Smart AC leaves a damper alone for a while once it has been changed by hand.
       let words = '';

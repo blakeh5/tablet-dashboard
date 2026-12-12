@@ -575,9 +575,6 @@ button.en-bar,button.en-row,button.en-figure,.en-open{width:100%}
 .air-room[data-on=false] .air-bar span{color:var(--mute)}
 .air-room-foot{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:30px;font-size:14px;color:var(--mute)}
 .air-room-foot em{font-style:normal;text-align:right;line-height:1.1}
-.air-onoff{height:30px;padding:0 12px;border-radius:9px;background:var(--card);font-size:15px;font-weight:700}
-.air-onoff[aria-pressed=true]{background:var(--on);color:var(--onink)}
-.air-onoff[aria-disabled=true]{opacity:.45;cursor:default}
 .air-groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .air-group{border-radius:14px;background:var(--raise);padding:8px 10px;display:flex;flex-direction:column;gap:6px}
 .air-group b{font-size:17px}
