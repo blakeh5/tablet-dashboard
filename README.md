@@ -121,10 +121,11 @@ The house picture shows the time, the advice and the weather: now, then today's 
 While Smart AC is on, the air con card has a green outline and says "Smart AC in control" (amber while paused), so a change made there is a choice.
 
 ### Weather
-Works with no settings of its own: it uses the Home `weather` (now and hourly) and `forecast` (daily), and its side button shows the temperature now. Tap the weather on Home to open it. Everything below is optional.
+Works with no settings of its own: it uses the Home `weather` (now) and `forecast` (daily), and takes the hourly forecast from whichever of them offers one, and its side button shows the temperature now. Tap the weather on Home to open it. Everything below is optional.
 ```yaml
   weather:
     place: Example                        # the name above Now; otherwise the weather entity's name
+    hourly: weather.example_hourly        # only if the hourly forecast is on another entity; otherwise found by itself
     hot_day: 35                           # temperatures this high are orange (default: Home's)
     rain_today: sensor.example_rain_since_9am
     rain_today_name: Rain since 9 am

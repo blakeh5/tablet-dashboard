@@ -122,7 +122,12 @@ function between(points, time, key) {
 function weatherPage(app, page, settings) {
   const home = app.config.pages.home || {};
   const nowId = settings.weather || home.weather;
-  const dailyId = settings.forecast || home.forecast || nowId;
+  // Which entity gives which forecast: as set, else whichever of the weather entities says it can.
+  // (Some integrations, such as the BOM's, have one entity for daily and another, named ..._hourly, for hourly.)
+  const given = [settings.weather, settings.forecast, home.weather, home.forecast].filter(Boolean);
+  const able = (bit) => [...given, ...given.map((id) => `${id}_hourly`)].find((id) => app.hass.states[id]?.attributes.supported_features & bit);
+  const dailyFrom = () => settings.forecast || home.forecast || able(1) || nowId;
+  const hourlyFrom = () => settings.hourly || able(2) || nowId;
   if (!nowId) return basicPage(app, page, settings);
   const hot = settings.hot_day ?? home.hot_day ?? 35;
   const wetChance = settings.rain_chance ?? 30;
@@ -137,9 +142,9 @@ function weatherPage(app, page, settings) {
     const result = await app.hass.callService('weather', 'get_forecasts', { type }, { entity_id: id }, false, true);
     return result.response[id]?.forecast || [];
   };
-  const dailyPoll = poller(app, async () => { daily = await fetch(dailyId, 'daily'); draw(); return true; }, 30 * 60000, 60000);
+  const dailyPoll = poller(app, async () => { daily = await fetch(dailyFrom(), 'daily'); draw(); return true; }, 30 * 60000, 60000);
   const hourlyPoll = poller(app, async () => {
-    try { hourly = await fetch(nowId, 'hourly'); hourlyFailed = false; } catch (err) { console.warn('Tablet Dashboard:', err); hourlyFailed = true; }
+    try { hourly = await fetch(hourlyFrom(), 'hourly'); hourlyFailed = false; } catch (err) { console.warn('Tablet Dashboard:', err); hourlyFailed = true; }
     draw();
     return !hourlyFailed;
   }, 30 * 60000, 5 * 60000);
