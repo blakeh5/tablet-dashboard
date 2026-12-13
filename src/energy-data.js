@@ -138,6 +138,37 @@ async function loadArrays(hass, arrays, start, now) {
 }
 
 // Runs the battery forward: solar covers the house, then the battery, and the rest goes to the grid.
+// The card's own forecast, redone to follow the advice sensor's, so every screen shows the same
+// battery. `series` is the sensor's points, each at the end of its half-hour, with the house and
+// solar kW it expected when it gives them. Past the last point the battery carries on from it.
+function follow(list, series, { level, now, capacity, reserve }) {
+  const points = series.filter((p) => p.pct != null && p.at > now);
+  if (!points.length || level == null) return list;
+  const floor = reserve / capacity * 100;
+  const path = [{ at: now, pct: level }, ...points];
+  const end = path.at(-1).at;
+  let i = 1;
+  let own = level;
+  let shown = level;
+  return list.map((r) => {
+    const t = r.at + SLOT;
+    while (i < path.length - 1 && path[i].at < t) i++;
+    const a = path[i - 1];
+    const b = path[i];
+    const within = t <= end;
+    shown = within ? a.pct + (b.pct - a.pct) * Math.max(0, Math.min(1, (t - a.at) / (b.at - a.at)))
+      : Math.max(floor, Math.min(100, shown + r.battery - own));
+    own = r.battery;
+    const load = (within ? b.load : null) ?? r.load;
+    const solar = (within ? b.solar : null) ?? r.solar;
+    // Spare solar charges until full and then exports; a shortfall uses the battery down to the reserve, then the grid.
+    const spare = solar - load;
+    const charge = spare > 0 && shown < 99.5 ? spare : 0;
+    const discharge = spare < 0 && shown > floor + 0.5 ? -spare : 0;
+    return { ...r, load, solar, charge, discharge, sell: spare > 0 ? spare - charge : 0, buy: spare < 0 ? -spare - discharge : 0, battery: shown };
+  });
+}
+
 function project({ from, to, level, solarAt, typical, capacity, reserve, standby }) {
   const out = [];
   let stored = level / 100 * capacity;

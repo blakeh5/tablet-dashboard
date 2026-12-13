@@ -518,6 +518,13 @@ with sync_playwright() as p:
     assert float(top.get_attribute("height")) < 21 * 0.8, top.get_attribute("height")
     enb("Yesterday").click(); has(page.locator(".en-when"), "Yesterday, 1:"); has(en, "House 4.1 kW"); shot("yesterday")
     enb("Now").click(); has(page.locator(".en-when"), "Now,"); has(en, "House 1.6 kW")
+    # Ahead of now, the picture follows the advice sensor's forecast: battery, house and grid
+    fc = "Array.from({length: 48}, (_, i) => ({at: new Date(Date.now() + (i + 1) * 18e5).toISOString(), pct: 10, load: 3.3, solar: 0}))"
+    page.evaluate("window.keptAdvice = states['sensor.advice']")
+    energy_push(f"'sensor.advice': st('use_freely', {{forecast: {fc}}})")
+    scrub(23); has(page.locator(".en-when"), "forecast"); has(en, "Battery 10%"); has(en, "House 3.3 kW"); has(en, "Grid 3.3 kW in"); shot("follows-advice")
+    energy_push("'sensor.advice': st('unavailable')"); scrub(23); assert "House 3.3 kW" not in en.inner_text()
+    energy_push("'sensor.advice': keptAdvice"); enb("Now").click()
     enb("Battery").click(); has(panel, "96%"); has(panel, "19.3 kWh stored"); has(panel, "13.1 kWh"); has(panel, "margin above reserve"); has(panel, "Battery to 8 am"); has(panel, "Lowest ahead"); has(panel, "99%")
     assert page.locator(".en-ahead").count() == 1 and page.locator(".en-ahead .en-margin").count() == 1 and page.locator(".en-ahead path[stroke-dasharray='2 5']").count() == 4; shot("battery")
     opened(); panel.locator(".en-open").click(); assert opened() == past("sensor.soc")

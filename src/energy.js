@@ -108,8 +108,11 @@ function energyPage(app, page, settings) {
   }, SLOT);
   const skies = poller(app, async () => { weather = await loadWeather(app.hass, home.weather, Date.now()); update(); return weather.length > 0 || !home.weather; }, 15 * 60000, 60000);
 
-  // The rest of today, and the battery up to 8 am. Worked out again every 5 minutes or when the forecast changes.
-  let ahead = { key: '', list: [], until: 0 };
+  const adviceAttrs = () => { const s = app.config.advice; return s && !problem(app.hass, s.entity) ? app.hass.states[s.entity].attributes : null; };
+
+  // The rest of today, and the battery up to 8 am, following the advice sensor's forecast when it has one.
+  // Worked out again every 5 minutes or when either forecast changes.
+  let ahead = { key: '', list: [], until: 0, made: 0 };
   function forecast() {
     const { hass } = app;
     const now = Date.now();
@@ -117,12 +120,18 @@ function energyPage(app, page, settings) {
     const level = numberOf(hass, source.battery);
     const ids = settings.forecast || [];
     const key = JSON.stringify([from, version, level == null ? null : Math.round(level), ids.map((id) => hass.states[id]?.last_updated)]);
-    if (key === ahead.key) return ahead;
+    const sensor = hass.states[app.config.advice?.entity];
+    if (key === ahead.key && sensor === ahead.sensor) return ahead;
     const eight = [0, 1].map((d) => new Date(midnight(now, d)).setHours(8)).find((t) => t - now > 6 * HOUR) ?? new Date(midnight(now, 1)).setHours(8);
     const typical = week?.typical;
-    const list = typical && capacity && level != null && ids.length
+    let list = typical && capacity && level != null && ids.length
       ? project({ from, to: Math.max(eight, midnight(now, 1)), level, solarAt: solarForecast(hass, ids), typical, capacity, reserve: settings.reserve_kwh ?? 0, standby: settings.standby_kw ?? 0.1 }) : [];
-    ahead = { key, list, until: eight };
+    const a = adviceAttrs();
+    const series = a ? adviceSeries(a) : [];
+    // `later` is the rest of today, after the sensor's own forecast ends.
+    if (series.length >= 2) list = follow(list, [...series, ...adviceSeries({ forecast: a.later })], { level, now, capacity, reserve: settings.reserve_kwh ?? 0 });
+    // `made` changes each time the list does, so the day chart knows to redraw.
+    ahead = { key, sensor, list, until: eight, made: ahead.made + 1 };
     return ahead;
   }
 
@@ -182,7 +191,7 @@ function energyPage(app, page, settings) {
     const to = dayEnd();
     const past = recorded()?.slots || [];
     const next = state.day === 'today' ? forecast().list.filter((r) => r.at < to) : [];
-    const id = JSON.stringify([from, version, failed, next.length, state.day === 'today' && ahead.key]);
+    const id = JSON.stringify([from, version, failed, next.length, state.day === 'today' && ahead.made]);
     if (id === drawn) return;
     drawn = id;
     const x = (t) => (t - from) / (to - from) * CHART.width;
@@ -230,7 +239,6 @@ function energyPage(app, page, settings) {
 
   // ---- Figures. Each tab gives plain values first, and is only drawn again when they change.
   const missing = (id) => problem(app.hass, id) || 'No data';
-  const adviceAttrs = () => { const s = app.config.advice; return s && !problem(app.hass, s.entity) ? app.hass.states[s.entity].attributes : null; };
   const reservePct = () => (capacity ? (settings.reserve_kwh ?? 0) / capacity * 100 : 0);
 
   // Recorded battery levels from yesterday morning to now, as [[time, %]].

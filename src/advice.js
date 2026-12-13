@@ -120,12 +120,12 @@ function adviceBar(app, a) {
 }
 
 
-// The battery forecast the sensor works out: [{ at, pct, with_ac_pct }] in half-hours, from now.
+// The battery forecast the sensor works out: [{ at, pct, load, solar, with_ac_pct }] in half-hours, from now.
 // Drawn dotted, as it is an estimate. Without the series, the sheet just has the bar.
 const ADV_CHART = { width: 536, height: 140, top: 8 };
 function adviceSeries(a) {
   if (!Array.isArray(a.forecast)) return [];
-  return a.forecast.map((p) => ({ at: Date.parse(p?.at ?? p?.time), pct: num(p?.pct), ac: num(p?.with_ac_pct) }))
+  return a.forecast.map((p) => ({ at: Date.parse(p?.at ?? p?.time), pct: num(p?.pct), ac: num(p?.with_ac_pct), load: num(p?.load), solar: num(p?.solar) }))
     .filter((p) => !Number.isNaN(p.at) && (p.pct != null || p.ac != null)).sort((x, y) => x.at - y.at);
 }
 
