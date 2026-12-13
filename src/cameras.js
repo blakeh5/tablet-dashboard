@@ -187,12 +187,26 @@ function camView(app, cam, seconds, onShape, player) {
   }
 
   // Every 2 seconds: is the live video actually moving?
+  // Each video's last new frame, from the browser's frame callback where it has one.
+  const frames = new WeakMap();
+  function watchFrames(video) {
+    if (frames.has(video) || !video.requestVideoFrameCallback) return;
+    frames.set(video, 0);
+    const seen = () => { frames.set(video, Date.now()); if (video.isConnected) video.requestVideoFrameCallback(seen); };
+    video.requestVideoFrameCallback(seen);
+  }
+
+  // Every 2 seconds: is the live video actually moving? Once it has played, short pauses keep the
+  // video showing; only 20 seconds with no new picture brings the stills back.
   function check() {
     if (!on || !live) return;
     const media = camMedia(live);
     let moving = false;
     if (media?.tagName === 'VIDEO') {
-      moving = media.readyState >= 2 && !media.paused && media.currentTime !== lastTime && lastTime >= 0;
+      watchFrames(media);
+      const frameAt = frames.get(media) || 0;
+      moving = (frameAt && Date.now() - frameAt < 4000)
+        || (media.readyState >= 2 && media.currentTime !== lastTime && lastTime >= 0);
       lastTime = media.currentTime;
       if (media.paused && media.readyState >= 2) media.play?.().catch(() => {});
     } else if (media) {
@@ -200,9 +214,9 @@ function camView(app, cam, seconds, onShape, player) {
     }
     if (moving) { goodAt = Date.now(); tries = 0; }
     const since = Date.now() - (goodAt || madeAt);
-    setPlaying(moving || (playing && since < 6000));
-    // Stuck for 30 seconds: make the card again, less often after each failed go.
-    if (since > 30000 * Math.min(4, 1 + tries)) { tries += 1; dropLive(); startLive(); }
+    setPlaying(moving || (playing && since < 20000));
+    // No new picture for 45 seconds: make the card again, less often after each failed go.
+    if (since > 45000 * Math.min(4, 1 + tries)) { tries += 1; dropLive(); startLive(); }
   }
 
   function update() {
