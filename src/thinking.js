@@ -4,8 +4,8 @@
 // All of it comes from Home Assistant: the plan sensor (`smart.plan`) for now, and the log sensor
 // (`smart.log`, the last 10 of each kind) with Home Assistant's own history of it for earlier.
 
-const THINK_KINDS = { plan: 'Plan', did: 'Did', you: 'You', advice: 'Advice' };
-const THINK_FILTERS = [['all', 'All'], ['plan', 'Plans'], ['did', 'Did'], ['you', 'You']];
+const THINK_KINDS = { plan: 'Plan', did: 'Smart', you: 'You', advice: 'Advice' };
+const THINK_FILTERS = [['all', 'All'], ['plan', 'Plans'], ['did', 'Smart'], ['you', 'You']];
 const THINK_CHART = { width: 640, height: 170, top: 12, left: 40, right: 40 };
 const THINK_HOURS = 12; // the chart and list reach back to midnight, and at least this far
 const THINK_POLL = 60000;
@@ -211,7 +211,7 @@ function thinkingChart(app, s, data, from, to, onMark) {
   let lastX = -99;
   for (const m of marks) {
     const mx = x(m.at);
-    const g = svg('g', { class: `think-mark ${m.label === 'You' ? 'you' : 'did'}`, role: 'button', tabindex: '0', 'aria-label': `${m.label} at ${formatTime(new Date(m.at))}` },
+    const g = svg('g', { class: 'think-mark', 'data-kind': m.label === 'You' ? 'you' : 'did', role: 'button', tabindex: '0', 'aria-label': `${m.label} at ${formatTime(new Date(m.at))}` },
       svg('path', { d: `M${mx.toFixed(1)} ${barY + 12}V${height - 14}` }),
       mx - lastX > 26 ? svg('text', { x: mx.toFixed(1), y: height - 18, 'text-anchor': 'middle' }, m.label) : null);
     if (mx - lastX > 26) lastX = mx;
@@ -325,9 +325,9 @@ function thinkingSheet(app) {
       const d = midnight(e.at);
       if (d !== day) { day = d; out.push(h('p', { class: 'think-day' }, d === today ? 'Today' : d === today - DAY ? 'Yesterday' : DAYS[new Date(d).getDay()])); }
       const when = e.count ? `${formatTime(new Date(e.from))} to ${formatTime(new Date(e.at))}` : formatTime(new Date(e.at));
-      const row = h('div', { class: `think-row ${e.kind}`, 'data-lit': lit && lit.at === e.at && lit.text === e.text ? 'true' : 'false' },
+      const row = h('div', { class: 'think-row', 'data-kind': e.kind, 'data-lit': lit && lit.at === e.at && lit.text === e.text ? 'true' : 'false' },
         h('time', {}, formatTime(new Date(e.at)).replace(/ ([ap]m)$/, ' $1')),
-        h('span', { class: `think-tag ${e.kind}` }, THINK_KINDS[e.kind]),
+        h('span', { class: 'think-tag', 'data-kind': e.kind }, THINK_KINDS[e.kind]),
         h('span', { class: 'think-text' }, e.practice ? h('b', { class: 'think-practice' }, 'Practice ') : null, e.text,
           e.count ? h('small', {}, `${e.count} plans the same, ${when}`) : null));
       out.push(row);
