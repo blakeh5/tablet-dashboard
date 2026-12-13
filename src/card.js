@@ -74,6 +74,7 @@ function checkCameras(cams, fail) {
     if (asList(c.detect).some((d) => typeof (d?.entity ?? d) !== 'string')) fail(`${where}: "detect" must be a list of entities`);
   }
   if (cams.alarm != null && typeof cams.alarm !== 'string') fail('cameras: "alarm" must be an alarm entity');
+  if (cams.player != null && !['webrtc', 'home-assistant'].includes(cams.player)) fail('cameras: "player" must be webrtc or home-assistant');
   if (cams.camera_seconds != null && !(cams.camera_seconds > 0)) fail('cameras: "camera_seconds" must be a number');
 }
 

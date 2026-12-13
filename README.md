@@ -212,7 +212,7 @@ Every camera plays live at once, each at its own shape and never cropped: the pa
     alarm: alarm_control_panel.example    # optional: Home, Away, Night and Disarm in the header
     camera_seconds: 10                    # stills until the live video is up
 ```
-Each camera's video is Home Assistant's own picture card in live view, laid over stills. The stills keep refreshing until the video is seen moving, and come back if it stalls; a stalled card is made again after 30 seconds; `live: false` keeps stills only, and `shape` (width / height, such as 1.78) gives its shape until the first picture arrives.
+Each camera's video is the WebRTC Camera card when Home Assistant has it, otherwise Home Assistant's own picture card in live view (`player: webrtc` or `player: home-assistant` under cameras picks one), laid over stills. The stills keep refreshing until the video is seen moving, and come back if it stalls; a stalled card is made again after 30 seconds; `live: false` keeps stills only, and `shape` (width / height, such as 1.78) gives its shape until the first picture arrives.
 
 **Floodlight** is a bulb button in the top right of each camera that has one (yellow while on), and a bigger one in full screen. The **latest detection** sits in the top left of each camera, in yellow for its first 5 minutes.
 

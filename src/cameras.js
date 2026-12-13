@@ -78,7 +78,7 @@ function camPerms(list) {
 // The video element inside a camera card, through its shadow roots: a <video> (WebRTC or HLS),
 // or the <img> of a motion-JPEG stream.
 function camMedia(root, depth = 0) {
-  if (!root || depth > 14) return null;
+  if (!root || depth > 40) return null;
   if (root.tagName === 'VIDEO') return root;
   if (root.tagName === 'IMG' && /camera_proxy_stream/.test(root.src || '')) return root;
   for (const kid of [...(root.shadowRoot ? root.shadowRoot.children : []), ...(root.children || [])]) {
@@ -96,17 +96,26 @@ function camTurn() {
   return turn;
 }
 
-function camView(app, cam, seconds, onShape) {
+function camView(app, cam, seconds, onShape, player) {
   let picture = h('img', { alt: '', draggable: 'false' });
   let loader = h('img', { alt: '', draggable: 'false' });
   const frame = h('span', { class: 'fill' });
   const liveBox = h('span', { class: 'camera-live', 'data-playing': 'false' });
   const note = h('span', { class: 'cam-note', hidden: '' });
   const el = h('span', { class: 'cam-view' }, frame, liveBox, note);
-  const liveConfig = cam.card || (cam.live !== false ? {
-    type: 'picture-entity', entity: cam.entity, camera_view: 'live', show_name: false, show_state: false,
-    fit_mode: 'contain', tap_action: { action: 'none' }, hold_action: { action: 'none' },
-  } : null);
+  // The WebRTC Camera card when Home Assistant has it (unless `player: home-assistant`), otherwise
+  // Home Assistant's own picture card in live view; `card` on a camera picks any card.
+  const liveConfig = () => {
+    if (cam.card) return cam.card;
+    if (cam.live === false) return null;
+    if (player === 'webrtc' || (player !== 'home-assistant' && window.customElements?.get('webrtc-camera'))) {
+      return { type: 'custom:webrtc-camera', entity: cam.entity, muted: true, style: 'video{object-fit:contain}' };
+    }
+    return {
+      type: 'picture-entity', entity: cam.entity, camera_view: 'live', show_name: false, show_state: false,
+      fit_mode: 'contain', tap_action: { action: 'none' }, hold_action: { action: 'none' },
+    };
+  };
   let live = null;
   let making = false;
   let on = false;
@@ -141,7 +150,7 @@ function camView(app, cam, seconds, onShape) {
   }, seconds * 1000, seconds * 1000);
 
   async function startLive() {
-    if (!liveConfig || live || making) return;
+    if (!liveConfig() || live || making) return;
     making = true;
     try {
       const helpers = await window.loadCardHelpers?.();
@@ -149,7 +158,7 @@ function camView(app, cam, seconds, onShape) {
       for (let i = 0; i < 40 && on && !(el.isConnected && el.clientWidth > 0); i++) await new Promise((go) => setTimeout(go, 250));
       await camTurn();
       if (!helpers || !on || live) return;
-      const card = helpers.createCardElement(liveConfig);
+      const card = helpers.createCardElement(liveConfig());
       card.hass = app.hass;
       live = card;
       liveBox.replaceChildren(card);
@@ -288,7 +297,7 @@ function camerasPage(app, page, settings) {
 
   // ---- Camera tiles
   const tiles = cams.map((cam) => {
-    const view = camView(app, cam, seconds, (ratio) => setShape(cam, ratio));
+    const view = camView(app, cam, seconds, (ratio) => setShape(cam, ratio), settings.player);
     const seen = h('span', { class: 'cam-seen', hidden: '' });
     const flood = cam.floodlight ? floodButton(cam, false) : null;
     const el = h('div', { class: 'cam' },
@@ -377,7 +386,7 @@ function camerasPage(app, page, settings) {
     full = cam;
     // Only one stream while full screen is open: the grid's stop until it closes.
     for (const t of tiles) t.view.stop();
-    const view = camView(app, cam, seconds, (ratio) => setShape(cam, ratio));
+    const view = camView(app, cam, seconds, (ratio) => setShape(cam, ratio), settings.player);
     const flood = cam.floodlight ? floodButton(cam, true) : null;
     fullParts = { view, flood };
     fullView.replaceChildren(view.el);
