@@ -37,7 +37,8 @@ class DashboardApp {
     this.toastEl = h('div', { class: 'toast', role: 'status', hidden: '' });
     this.options = this.drawOptions();
     this.advice = this.config.advice ? adviceSheet(this) : null;
-    this.stage = h('div', { class: 'stage' }, h('nav', { 'aria-label': 'Pages' }, this.nav.map((n) => n.el), this.themeButton), this.main, this.notice, this.toastEl, this.advice?.el, this.options);
+    this.thinking = thinkingSheet(this);
+    this.stage = h('div', { class: 'stage' }, h('nav', { 'aria-label': 'Pages' }, this.nav.map((n) => n.el), this.themeButton), this.main, this.notice, this.toastEl, this.advice?.el, this.thinking?.el, this.options);
     this.root.append(h('style', {}, STYLE), this.stage);
     this.dropHold = watchHolds(this, this.root);
     // Vibrate on every control except the side buttons and theme button, which do their own.
@@ -119,6 +120,7 @@ class DashboardApp {
     this.frame = 0;
     this.toastEl.hidden = true;
     this.advice?.close();
+    this.thinking?.close();
     this.page = null;
     this.main.replaceChildren();
     this.host.remove();
@@ -137,9 +139,12 @@ class DashboardApp {
     for (const n of this.nav) setText(n.status, statusText(this.hass, this.config.pages[n.page.id]?.status));
     this.built[this.page]?.update();
     this.advice?.update();
+    this.thinking?.update();
   }
 
-  openAdvice() { if (this.running && this.advice) { this.advice.open(); } }
+  openAdvice() { if (this.running && this.advice) { this.thinking?.close(); this.advice.open(); } }
+
+  openThinking() { if (this.running && this.thinking) { this.advice?.close(); this.thinking.open(); } }
 
   // Controls stop straight away; the notice waits 3 seconds so a brief drop doesn't flash.
   applyConnection() {
@@ -186,7 +191,7 @@ class DashboardApp {
   touched() {
     clearTimeout(this.idleTimer);
     const minutes = this.config.idle_minutes ?? 5;
-    if (minutes > 0) this.idleTimer = setTimeout(() => { this.options.hidden = true; this.advice?.close(); this.closeHistory(); this.open('home'); Object.values(this.built).forEach((p) => p.idle?.()); }, minutes * 60000);
+    if (minutes > 0) this.idleTimer = setTimeout(() => { this.options.hidden = true; this.advice?.close(); this.thinking?.close(); this.closeHistory(); this.open('home'); Object.values(this.built).forEach((p) => p.idle?.()); }, minutes * 60000);
   }
 
   // A sensor's first view already has its chart, and a close button, so it opens there.

@@ -176,12 +176,15 @@ Works with no settings of its own: it uses the Home `aircon`, `rooms`, `plans` a
       resume: { action: script.resume }
       control: sensor.example_control     # damper_holds: [{ zone, until }] shows "Yours until" on a room
       plan: sensor.example_plan           # plan: { mode, setpoint, reason }, energy: { tier, proj_pct, proj_at }
+      log: sensor.example_log             # thinking, did, you: lists of { at, text }; with plan, opens Smart AC thinking
     groups:                               # bars that set every room in a group
       - { name: Upstairs, entity: cover.example_upstairs }
 ```
 Rooms take two more settings for this page: `smart_name`, when the automatic control calls the room something else, and `smart: false`, for a room it never touches.
 
 **Air con** has the target with − and +, the mode and fan buttons, the off timer and the Smart AC box. Any change here pauses Smart AC first, as on Home. The box says what Smart AC would do and why, and Pause or Hand back now.
+
+**Smart AC thinking** is a sheet over any page, opened from Why in the Smart AC box, the Smart AC label on Home's air con card or the energy advice sheet. Left: what Smart AC wants now and why (house against target, room vote, energy, outside, holds, practice mode, the energy advice). Right: today's house temperature, battery and air con running, and what it planned, did and saw you change, back to midnight, with All, Plans, Did and You. Earlier entries come from Home Assistant's history of `smart.log`; it needs `smart.plan` or `smart.log` (under the Air con page's `smart` or Home's `aircon.smart`).
 
 **Rooms** shows the floor plans as on Home, with rooms whose zone is off dashed (rooms with no sensor have no outline). Tap a room to find its tile below.
 

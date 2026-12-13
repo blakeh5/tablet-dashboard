@@ -11,6 +11,7 @@ function checkHome(home, fail) {
   need('energy', ['solar', 'load', 'buy', 'sell', 'charge', 'discharge', 'battery']);
   need('aircon', ['entity', 'temperature']);
   if (home.aircon?.smart) for (const key of ['enabled', 'paused_until', 'pause', 'resume']) if (!home.aircon.smart[key]) fail(`home: "smart" needs "${key}"`);
+  if (home.aircon?.smart) for (const key of ['control', 'plan', 'log']) if (home.aircon.smart[key] != null && typeof home.aircon.smart[key] !== 'string') fail(`home: smart "${key}" must be an entity`);
   if (home.lights && !Array.isArray(home.lights)) fail('home: "lights" must be a list');
   for (const floor of ['up', 'down']) {
     const rooms = home.rooms?.[floor];
@@ -51,7 +52,7 @@ function checkAircon(air, fail) {
   for (const key of ['entity', 'temperature', 'outside', 'timer']) if (air[key] != null && typeof air[key] !== 'string') fail(`aircon: "${key}" must be an entity`);
   if (air.smart) {
     for (const key of ['enabled', 'paused_until', 'pause', 'resume']) if (!air.smart[key]) fail(`aircon: "smart" needs "${key}"`);
-    for (const key of ['control', 'plan']) if (air.smart[key] != null && typeof air.smart[key] !== 'string') fail(`aircon: smart "${key}" must be an entity`);
+    for (const key of ['control', 'plan', 'log']) if (air.smart[key] != null && typeof air.smart[key] !== 'string') fail(`aircon: smart "${key}" must be an entity`);
   }
   if (air.groups && (!Array.isArray(air.groups) || air.groups.some((g) => !g?.name || typeof g.entity !== 'string'))) fail('aircon: "groups" must be a list, each with a "name" and "entity"');
 }

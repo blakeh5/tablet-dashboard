@@ -150,7 +150,10 @@ function airconPage(app, page, settings) {
   const smartTitle = h('b', {});
   const smartButton = pushButton({}, () => runFor(app, 'Smart AC', asList(pausedUntil() ? smart.resume : smart.pause)));
   const smartLine = h('p', {});
-  const smartBox = smart ? h('div', { class: 'air-smart' }, h('div', { class: 'air-smart-top' }, smartTitle, smartButton), smartLine) : null;
+  // Why it wants what it wants: the line and a button open Smart AC thinking.
+  const whyButton = app.thinking ? h('button', { type: 'button', class: 'air-why', onclick: () => app.openThinking() }, 'Why') : null;
+  const smartText = app.thinking ? h('button', { type: 'button', class: 'air-smart-line', onclick: () => app.openThinking() }, smartLine) : smartLine;
+  const smartBox = smart ? h('div', { class: 'air-smart' }, h('div', { class: 'air-smart-top' }, smartTitle, h('span', { class: 'air-smart-buttons' }, whyButton, smartButton)), smartText) : null;
   if (smart) holdHistory(smartTitle.parentElement, smart.enabled);
 
   const acCard = h('section', { class: 'card air-card air-ac', 'aria-label': 'Air con' },

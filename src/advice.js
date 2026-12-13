@@ -211,6 +211,7 @@ function adviceSheet(app) {
         h('div', { class: 'adv-keys' }, h('span', { class: 'adv-key' }, h('i', { class: 'k-now' }), 'As things are'), adviceSeries(now.a).some((q) => q.ac != null) ? h('span', { class: 'adv-key' }, h('i', { class: 'k-ac' }), 'With air con as usual') : null, h('span', { class: 'adv-key' }, h('i', { class: 'k-res' }), 'Reserve'))) : adviceBar(app, now.a),
       rows.length ? h('div', { class: 'adv-rows' }, rows.map(([name, value]) => historyTap(app, s.entity, { class: 'adv-row' }, h('span', { class: 'mute' }, name), h('b', {}, value)))) : null,
       updated ? h('p', { class: 'adv-when' }, `Worked out at ${updated}`) : null,
+      app.thinking ? h('button', { type: 'button', class: 'adv-think', onclick: () => app.openThinking() }, 'Smart AC thinking', icon(ADVICE_CHEVRON, 20)) : null,
     ].filter(Boolean));
   }
   return { el: shade, open() { shade.hidden = false; drawn = ''; update(); }, close, update };

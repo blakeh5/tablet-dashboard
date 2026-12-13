@@ -246,6 +246,12 @@ function airconCard(app, settings) {
   holdHistory(power, s.entity);
   const card = linkCard(app, 'aircon', 'Air con', 'half ac',
     h('div', { class: 'ac-temp' }, temp, cooler, goal, warmer), h('div', { class: 'ac-floors' }, floors.map((f) => f.el), mode), h('div', { class: 'pair' }, s.smart ? pause : null, power));
+  // With Smart AC thinking set up, its line on the card opens it.
+  if (s.smart && app.thinking) {
+    const why = h('button', { type: 'button', class: 'card-note think-note', 'aria-label': 'Smart AC thinking', onclick: () => app.openThinking() });
+    card.note.replaceWith(why);
+    card.note = why;
+  }
 
   function update() {
     const { hass } = app;
