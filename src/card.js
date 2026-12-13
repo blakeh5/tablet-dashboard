@@ -64,6 +64,28 @@ function checkRoomControls(rooms, where, fail) {
   }
 }
 
+function checkCameras(cams, fail) {
+  if (cams.cameras != null && (!Array.isArray(cams.cameras) || cams.cameras.some((c) => typeof c?.entity !== 'string'))) fail('cameras: "cameras" must be a list, each with an "entity"');
+  for (const c of cams.cameras || []) {
+    const where = `cameras: ${c.name || c.entity}`;
+    if (c.floodlight != null && typeof c.floodlight !== 'string') fail(`${where}: "floodlight" must be an entity`);
+    if (c.card != null && typeof c.card?.type !== 'string') fail(`${where}: "card" must be a card's settings with its "type"`);
+    if (c.shape != null && !(c.shape > 0)) fail(`${where}: "shape" must be a number (width / height)`);
+    if (asList(c.detect).some((d) => typeof (d?.entity ?? d) !== 'string')) fail(`${where}: "detect" must be a list of entities`);
+  }
+  if (cams.alarm != null && typeof cams.alarm !== 'string') fail('cameras: "alarm" must be an alarm entity');
+  if (cams.camera_seconds != null && !(cams.camera_seconds > 0)) fail('cameras: "camera_seconds" must be a number');
+}
+
+// The Cameras side button shows the latest movement unless it is given something else.
+function withCameras(pages) {
+  const c = pages.cameras;
+  if (!Array.isArray(c?.cameras)) return pages;
+  if (!Object.hasOwn(c, 'status')) return { ...pages, cameras: { ...c, status: { type: 'movement', cameras: c.cameras } } };
+  if (c.status?.type === 'movement' && !c.status.cameras) return { ...pages, cameras: { ...c, status: { ...c.status, cameras: c.cameras } } };
+  return pages;
+}
+
 // The Weather page and its side button work from Home's weather settings until it has its own.
 function withWeather(pages) {
   const entity = pages.weather?.weather || pages.home?.weather;
@@ -75,7 +97,7 @@ function checkConfig(config) {
   const fail = (text) => { throw new Error(text); };
   const given = config.pages || {};
   if (typeof given !== 'object' || Array.isArray(given)) fail('"pages" must be a list of page names with settings under each');
-  const pages = withWeather(given);
+  const pages = withCameras(withWeather(given));
   if (config.theme && !THEMES[config.theme]) fail('"theme" must be auto, light or dark');
   if (config.idle_minutes != null && !(config.idle_minutes >= 0)) fail('"idle_minutes" must be a number');
   for (const [id, page] of Object.entries(pages)) {
@@ -86,6 +108,7 @@ function checkConfig(config) {
       const need = STATUS_NEEDS[status.type];
       if (need === 'entity' && typeof status.entity !== 'string') fail(`${id}: status needs "entity"`);
       if (need === 'entities' && !Array.isArray(status.entities)) fail(`${id}: status needs a list of "entities"`);
+      if (need === 'cameras' && !Array.isArray(status.cameras)) fail(`${id}: a movement status needs the page's "cameras"`);
     }
     if (page?.tiles && !Array.isArray(page.tiles)) fail(`${id}: "tiles" must be a list`);
     if (id === 'home' && page) checkHome(page, fail);
@@ -96,12 +119,13 @@ function checkConfig(config) {
     if (id === 'energy' && page) checkEnergy(page, fail);
     if (id === 'weather' && page) checkWeather(page, fail);
     if (id === 'aircon' && page) checkAircon(page, fail);
+    if (id === 'cameras' && page) checkCameras(page, fail);
     if ((id === 'aircon' || id === 'home') && page?.rooms) checkRoomControls(page.rooms, id, fail);
     const grouped = id === 'lights' ? page?.groups : null;
     if (grouped && (!Array.isArray(grouped) || grouped.some((g) => !g?.name || !Array.isArray(g.tiles)))) fail('lights: "groups" must be a list, each with a "name" and "tiles"');
     const roomTiles = (grouped || []).flatMap((g) => g.tiles);
     if (roomTiles.some((t) => t?.assumed && !t.entity)) fail('lights: an "assumed" tile needs an "entity"');
-    for (const tile of [page?.tiles, roomTiles, id === 'home' ? page?.lights : null, id === 'home' ? page?.door : null].flatMap(asList)) {
+    for (const tile of [page?.tiles, roomTiles, id === 'home' ? page?.lights : null, id === 'home' || id === 'cameras' ? page?.door : null].flatMap(asList)) {
       if (!tile?.name) fail(`${id}: every tile needs a "name"`);
       if (!tile.entity && !tile.tap) fail(`${id}, ${tile.name}: needs an "entity" or a "tap" action`);
       if (Boolean(tile.on) !== Boolean(tile.off)) fail(`${id}, ${tile.name}: give both "on" and "off"`);

@@ -650,3 +650,54 @@ button.en-bar,button.en-row,button.en-figure,.en-open{width:100%}
 .air-smart-buttons{display:flex;gap:8px}
 .air-smart-line{display:block;width:100%;padding:0;background:none;text-align:left;font-weight:inherit;border-radius:8px}
 .think-note{padding:0;background:none;font-size:inherit}
+
+/* Cameras page */
+.page.cams{gap:12px}
+.cam-head{height:52px;flex:none;display:flex;align-items:center;justify-content:space-between;gap:12px}
+.cam-head-right{display:flex;align-items:center;gap:10px}
+.cam-head .fav{height:52px;min-width:150px;padding:0 18px;background:var(--card)}
+.cam-head .fav[data-asking=true]{background:#ffc65c}
+.cam-alarm{display:flex;align-items:center;gap:6px;padding:4px;border-radius:14px;background:var(--card)}
+.cam-alarm-state{padding:0 8px 0 10px;color:var(--mute);font-weight:600;white-space:nowrap}
+.cam-alarm-state[data-alert=true]{color:#e0402c}
+.cam-arm{height:44px;padding:0 14px;border-radius:11px;background:var(--raise);font-weight:600}
+.cam-arm[aria-pressed=true]{background:var(--on);color:var(--onink)}
+.cam-arm[data-asking=true]{background:#ffc65c;color:#162231}
+.cam-body{flex:1;min-height:0;display:flex;gap:12px}
+.cam-grid{position:relative;flex:1;min-width:0;min-height:0}
+.cam{position:absolute;left:0;top:0;width:0;height:0;border-radius:14px;overflow:hidden;background:#101a28;transition:left .3s,top .3s,width .3s,height .3s}
+.cam-open{position:absolute;inset:0;width:100%;height:100%;padding:0;background:none;border-radius:0}
+button.cam-open:active:not([aria-disabled=true]){transform:none}
+.cam-view{position:absolute;inset:0;display:block}
+.cam-view img{width:100%;height:100%;object-fit:contain;display:block}
+.cam-note{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);background:#162231d9;color:#fff;border-radius:8px;padding:3px 10px;font-size:15px;font-weight:600;white-space:nowrap}
+.cam-seen{position:absolute;left:10px;top:10px;background:#162231d9;color:#fff;border-radius:8px;padding:3px 10px;font-size:15px;font-weight:500;white-space:nowrap;pointer-events:none}
+.cam-seen[data-new=true]{background:#ffc65c;color:#162231;font-weight:600}
+.cam-flood{position:absolute;right:10px;top:10px;width:52px;height:52px;border-radius:14px;padding:0;background:#162231d9;color:#fff;display:flex;align-items:center;justify-content:center;gap:8px}
+.cam-flood[aria-pressed=true]{background:#ffc65c;color:#162231;box-shadow:0 0 18px #ffc65c}
+.cam-flood[aria-disabled=true]{opacity:.45;cursor:default}
+.cam-flood.big{top:auto;right:20px;bottom:20px;width:auto;height:60px;padding:0 20px;font-weight:600}
+.cam-fold{flex:none;width:44px;border-radius:14px;background:var(--raise);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:600;padding:0}
+.cam-fold span{writing-mode:vertical-rl;transform:rotate(180deg)}
+.cam-fold svg{transform:rotate(180deg);transition:transform .3s}
+.cam-body[data-open=true] .cam-fold svg{transform:none}
+.cam-logbox{flex:none;width:0;margin-left:-12px;overflow:hidden;display:flex;transition:width .3s,margin .3s}
+.cam-body[data-open=true] .cam-logbox{width:300px;margin-left:0}
+.cam-log{width:300px;flex:none;padding:14px 16px;display:flex;flex-direction:column;gap:6px;min-height:0}
+.card.cam-log>div.cam-log-list{flex:1;min-height:0;overflow-y:auto;pointer-events:auto;overscroll-behavior:contain}
+.cam-event{width:100%;display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:10px;padding:8px 0;background:none;border-top:1px solid var(--line);border-radius:0;text-align:left}
+.cam-event:first-child{border-top:0}
+.cam-event svg{color:var(--mute)}
+.cam-event-what{display:flex;flex-direction:column;line-height:1.2}
+.cam-event-what b{font-weight:600}
+.cam-event-what .mute{font-size:15px}
+.cam-event>.mute{font-size:16px;white-space:nowrap}
+.cam-full{position:fixed;inset:0;z-index:4;background:#05090f}
+.cam-full .camera-live,.cam-full .cam-view{border-radius:0}
+.cam-full .cam-seen{left:20px;top:20px;font-size:18px;padding:6px 14px}
+.cam-close{position:absolute;right:20px;top:20px;height:60px;padding:0 24px;border-radius:14px;background:#162231d9;color:#fff;font-size:20px;font-weight:600}
+.cam-step{position:absolute;top:50%;margin-top:-36px;width:60px;height:72px;border-radius:14px;padding:0;background:#16223199;color:#fff;display:flex;align-items:center;justify-content:center}
+.cam-step.left{left:20px}
+.cam-step.left svg{transform:rotate(180deg)}
+.cam-step.right{right:20px}
+.stage>.notice,.stage>.toast{z-index:5}

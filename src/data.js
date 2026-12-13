@@ -85,13 +85,22 @@ const STATUS = {
     return `${usable.filter((id) => hass.states[id].state === 'on').length} on`;
   },
 
+  // When a camera last saw something, with the camera's first word if it fits.
+  movement(hass, s) {
+    const last = camLastSeen(hass, s.cameras || []);
+    if (!last || last.at < new Date().setHours(0, 0, 0, 0)) return 'Quiet';
+    const time = formatTime(new Date(last.at)).replace(/ [ap]m$/, '');
+    const text = `${(last.cam.name || '').split(' ')[0]} ${time}`.trim();
+    return text.length <= 11 ? text : time;
+  },
+
   playing(hass, s) {
     const usable = s.entities.filter((id) => !problem(hass, id));
     if (!usable.length) return UNAVAILABLE;
     return usable.some((id) => hass.states[id].state === 'playing') ? 'Playing' : 'Off';
   },
 };
-const STATUS_NEEDS = { value: 'entity', weather: 'entity', next_event: 'entity', alarm: 'entity', power: 'entity', count_on: 'entities', playing: 'entities' };
+const STATUS_NEEDS = { value: 'entity', weather: 'entity', next_event: 'entity', alarm: 'entity', power: 'entity', count_on: 'entities', playing: 'entities', movement: 'cameras' };
 
 // The one entity behind a side button's figure, for its history. Counts and clocks have none.
 function statusEntity(hass, status) {

@@ -36,7 +36,7 @@ pages:
   aircon:
     status: { type: value, entity: sensor.example_temperature, decimals: 1, unit: "°" }
   cameras:
-    status: { type: alarm, entity: alarm_control_panel.example }
+    cameras: [ ... ]                # see "Cameras" below; the side button then shows the latest movement
   energy:
     # Shows the battery level when the power is zero
     status: { type: power, entity: sensor.example_solar_power, battery: sensor.example_battery_level }
@@ -110,7 +110,7 @@ Every part is optional. A part without settings says "Not set up".
     door: { name: Garage door, confirm: true, tap: { action: button.press, target: { entity_id: button.example } } }
 ```
 
-The front door card plays the `camera`'s live video through Home Assistant's own picture card in live view, laid over a still picture that refreshes every `camera_seconds` until the video is up. To use another card for the video, give its settings as `camera_card` (for example `{ type: custom:webrtc-camera, entity: camera.example }` from the WebRTC Camera integration). Set `camera_live: false` to show only the stills. The alarm button under the picture shows only with `alarm: true`, and uses the Cameras page's alarm entity.
+The front door card plays the `camera`'s live video through Home Assistant's own picture card in live view, laid over a still picture that refreshes every `camera_seconds` until the video is up. To use another card for the video, give its settings as `camera_card` (for example `{ type: custom:webrtc-camera, entity: camera.example }` from the WebRTC Camera integration). Set `camera_live: false` to show only the stills. The alarm button under the picture shows only with `alarm: true`, and uses the Cameras page's `alarm` (or its side button's alarm entity).
 
 The music card only shows while one of the `players` is playing, as a strip along the bottom of the house picture. It stays for a minute after Pause is tapped on it. `start` is accepted but not shown.
 
@@ -189,6 +189,38 @@ Rooms take two more settings for this page: `smart_name`, when the automatic con
 **Rooms** shows the floor plans as on Home, with rooms whose zone is off dashed (rooms with no sensor have no outline). Tap a room to find its tile below.
 
 **Airflow** has a tile per room with a zone or damper: its temperature (tap for history; blank with no sensor), and a bar for its damper (drag or tap, in 5% steps; sent when you let go). The bar also turns the room on and off: 0% turns its zone off, anything above turns it back on. Changing a damper never pauses Smart AC; a room it has handed to you says "Yours until".
+
+### Cameras
+Every camera plays live at once, each at its own shape and never cropped: the page reads each camera's shape from its picture and lays them out in rows that fill the space. Tap a camera for full screen (‹ and › step through, Close goes back); the other cameras stop while it is open.
+```yaml
+  cameras:
+    cameras:
+      - name: Front door                  # used in the movement list and the side button
+        entity: camera.example_door
+        detect: [binary_sensor.example_door_person, binary_sensor.example_door_motion]
+      - name: Driveway
+        entity: camera.example_driveway
+        floodlight: light.example_driveway_floodlight
+        detect:
+          - binary_sensor.example_driveway_vehicle
+          - { entity: binary_sensor.example_driveway_crossing, name: Line crossed }   # names it yourself
+        card: { type: custom:webrtc-camera, entity: camera.example_driveway }       # optional: another card for the video
+    door:                                 # optional: a button in the header, any tile
+      name: Garage door
+      confirm: true
+      tap: { action: cover.close_cover, target: { entity_id: cover.example } }
+    alarm: alarm_control_panel.example    # optional: Home, Away, Night and Disarm in the header
+    camera_seconds: 10                    # stills until the live video is up
+```
+Each camera's video is Home Assistant's own picture card in live view, laid over stills; `live: false` keeps stills only, and `shape` (width / height, such as 1.78) gives its shape until the first picture arrives.
+
+**Floodlight** is a bulb button in the top right of each camera that has one (yellow while on), and a bigger one in full screen. The **latest detection** sits in the top left of each camera, in yellow for its first 5 minutes.
+
+**Movement** is a tab at the side: tap it to slide out today's detections, newest first, from Home Assistant's history of the `detect` sensors. A detection is called Person, Vehicle, Animal, Doorbell, Parcel or Movement from its entity ID or name; when a camera's movement and person sensors fire together, only Person shows. Tap a line to open that camera.
+
+**Alarm**: arming sends `alarm_arm_home`, `_away` or `_night`; Disarm asks for a second tap. If the alarm needs a code, Disarm opens Home Assistant's own window with its keypad. Hold the alarm state for its history.
+
+The side button shows the camera and time of the latest movement today (or Quiet) unless the page has a `status` of its own, such as `{ type: alarm, entity: alarm_control_panel.example }`.
 
 ### Energy
 Uses the power sensors, pictures and weather from the Home settings. **Play day** replays the day from Home Assistant's 5-minute statistics, so the Home power sensors and battery level need a state class. On the house picture the dots move at a speed set by the power on each line (faster for more kW), the lines meet in the middle of the garage door (solar from above, house to the left, battery to the right through the inverter, grid down and under the driveway to the street), and the battery stands on the ground under the inverter. Its five white sections each stand for 20% and take on a soft wash as it charges (green from 50%, amber from 20%, red below), with the light strip in the same colour. Tap the battery for its history. Everything below is optional.

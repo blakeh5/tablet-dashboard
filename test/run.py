@@ -55,7 +55,7 @@ SETUP = """() => {
       music: { players: [{ name: 'Lounge', entity: 'media_player.a' }, { name: 'Upstairs', entity: 'media_player.b' }], start: { name: 'Mix playlist', player: 'media_player.a', tap: step('script.mix') } },
       notices: [{ name: 'Green bin', entity: 'input_boolean.bin', colour: '#7fd28f' }, { name: 'Mow the lawn', entity: 'input_boolean.mow' }],
       door: { name: 'Garage door', confirm: true, tap: step('cover.example') } }, calendar: { status: { type: 'next_event', entity: 'calendar.a' } },
-    aircon: { status: { type: 'value', entity: 'sensor.t', unit: '°' }, timer: 'timer.off', groups: [{ name: 'Upstairs', entity: 'cover.g' }] }, cameras: { status: { type: 'alarm', entity: 'alarm_control_panel.a' } },
+    aircon: { status: { type: 'value', entity: 'sensor.t', unit: '°' }, timer: 'timer.off', groups: [{ name: 'Upstairs', entity: 'cover.g' }] }, cameras: { status: { type: 'alarm', entity: 'alarm_control_panel.a' }, cameras: [{ name: 'Door', entity: 'camera.a' }], alarm: 'alarm_control_panel.a' },
     energy: { status: { type: 'power', entity: 'sensor.pv', battery: 'sensor.soc' } },
     lights: { status: { type: 'count_on', entities: ['light.a', 'light.b', 'light.dead'] }, tiles: [
       { name: 'Lamp', entity: 'light.a' }, { name: 'Infrared', entity: 'input_boolean.ir', on: [step('remote.send_command'), step('input_boolean.turn_on')], off: [step('input_boolean.turn_off')] },

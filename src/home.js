@@ -538,7 +538,8 @@ function doorCard(app, settings) {
   }, (settings.camera_seconds ?? 10) * 1000, (settings.camera_seconds ?? 10) * 1000);
 
   // The alarm button shows only with `alarm: true`; it can stay off until the alarm is in use.
-  const alarm = settings.alarm === true ? app.config.pages.cameras?.status?.entity : null;
+  const cams = app.config.pages.cameras || {};
+  const alarm = settings.alarm === true ? (typeof cams.alarm === 'string' ? cams.alarm : cams.status?.type === 'alarm' ? cams.status.entity : null) : null;
   const alarmText = h('span', {});
   const alarmButton = h('button', { class: 'alarm', type: 'button', onclick: () => app.open('cameras') }, h('span', {}, 'Alarm'), alarmText);
   holdHistory(alarmButton, alarm);
