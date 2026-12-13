@@ -147,13 +147,20 @@ function airconPage(app, page, settings) {
   const timerPart = timerId ? h('div', {}, h('p', { class: 'air-label' }, 'Turn off'), timerBox, timerRow) : null;
   if (timerId) holdHistory(timerRow, timerId);
 
+  // A switch that turns Smart AC on or off altogether (its `enabled` entity).
+  const smartPending = airPending(() => update());
+  const smartSwitch = pushButton({ class: 'air-switch', role: 'switch', 'aria-label': 'Smart AC' }, () => {
+    const on = smartPending.get(app.hass.states[smart.enabled]?.state) === 'on';
+    smartPending.set(on ? 'off' : 'on');
+    runFor(app, 'Smart AC', [{ action: on ? 'homeassistant.turn_off' : 'homeassistant.turn_on', target: { entity_id: smart.enabled } }]);
+  }, h('i', {}));
   const smartTitle = h('b', {});
   const smartButton = pushButton({}, () => runFor(app, 'Smart AC', asList(pausedUntil() ? smart.resume : smart.pause)));
   const smartLine = h('p', {});
   // Why it wants what it wants: the line and a button open Smart AC thinking.
   const whyButton = app.thinking ? h('button', { type: 'button', class: 'air-why', onclick: () => app.openThinking() }, 'Why') : null;
   const smartText = app.thinking ? h('button', { type: 'button', class: 'air-smart-line', onclick: () => app.openThinking() }, smartLine) : smartLine;
-  const smartBox = smart ? h('div', { class: 'air-smart' }, h('div', { class: 'air-smart-top' }, smartTitle, h('span', { class: 'air-smart-buttons' }, whyButton, smartButton)), smartText) : null;
+  const smartBox = smart ? h('div', { class: 'air-smart' }, h('div', { class: 'air-smart-head' }, h('b', {}, 'Smart AC'), smartSwitch), h('div', { class: 'air-smart-top' }, smartTitle, h('span', { class: 'air-smart-buttons' }, whyButton, smartButton)), smartText) : null;
   if (smart) holdHistory(smartTitle.parentElement, smart.enabled);
 
   const acCard = h('section', { class: 'card air-card air-ac', 'aria-label': 'Air con' },
@@ -366,10 +373,12 @@ function airconPage(app, page, settings) {
     }
 
     if (smart) {
-      const on = smartOn();
+      const on = smartPending.get(hass.states[smart.enabled]?.state) === 'on';
       const until = on ? pausedUntil() : null;
       setAttr(smartBox, 'data-smart', !on ? 'off' : until ? 'paused' : 'on');
-      setText(smartTitle, !on ? 'Smart AC off' : until ? `Paused until ${formatTime(until)}` : 'Smart AC in control');
+      setAttr(smartSwitch, 'aria-checked', on);
+      setAttr(smartSwitch, 'aria-disabled', !app.connected || Boolean(problem(hass, smart.enabled)));
+      setText(smartTitle, !on ? 'Off' : until ? `Paused until ${formatTime(until)}` : 'In control');
       smartButton.hidden = !on;
       setText(smartButton, until ? 'Hand back now' : 'Pause');
       setAttr(smartButton, 'aria-disabled', !app.connected);

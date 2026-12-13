@@ -137,16 +137,16 @@ with sync_playwright() as p:
     assert home.locator(".plan-room").first.get_attribute("data-look") == "comfy"  # 22.8° is inside the 20 to 24 band
 
     # Home: air con. Pauses the automatic control first, and sends quick taps as one change
-    has(card("Air con"), "Smart AC in control"); has(card("Air con"), "Cool"); assert card("Air con").get_attribute("data-smart") == "on"
+    has(card("Air con"), "In control"); has(card("Air con"), "Cool"); assert card("Air con").locator(".ac-smart").get_attribute("data-smart") == "on"
     button("Cooler").click(); button("Cooler").click(); has(card("Air con"), "20°"); assert calls() == []
     page.clock.run_for(1000); assert page.evaluate("calls.at(-1)[2].temperature") == 20; assert calls() == ["script.pause", "climate.set_temperature"]
     page.clock.run_for(8100); has(card("Air con"), "22°")
-    button("Turn off").click(); page.clock.run_for(50); assert calls() == ["script.pause", "climate.turn_off"]
+    button("Turn off AC").click(); page.clock.run_for(50); assert calls() == ["script.pause", "climate.turn_off"]
     push("'climate.ac': st('off', {temperature: 22}), 'input_datetime.until': st('x', {timestamp: Date.now() / 1000 + 3600})")
-    has(card("Air con"), "Paused until 2:0"); assert card("Air con").get_attribute("data-smart") == "paused"; button("Warmer").click(force=True); page.clock.run_for(1000); assert calls() == []
+    has(card("Air con"), "Paused until 2:0"); assert card("Air con").locator(".ac-smart").get_attribute("data-smart") == "paused"; button("Warmer").click(force=True); page.clock.run_for(1000); assert calls() == []
     button("Resume").click(); page.clock.run_for(50); assert calls() == ["script.resume"]
-    button("Turn on").click(); page.clock.run_for(50); assert calls() == ["script.pause", "climate.turn_on"]
-    push("'climate.ac': st('unavailable')"); has(card("Air con"), "Unavailable"); button("Turn off").click(force=True); assert calls() == []
+    button("Turn on AC").click(); page.clock.run_for(50); assert calls() == ["script.pause", "climate.turn_on"]
+    push("'climate.ac': st('unavailable')"); has(card("Air con"), "Unavailable"); button("Turn off AC").click(force=True); assert calls() == []
     push("'climate.ac': st('cool', {temperature: 22}), 'input_datetime.until': st('x', {timestamp: 1})")
 
     # Air con page: mode, fan, timer and dampers; dampers never pause Smart AC
@@ -205,7 +205,7 @@ with sync_playwright() as p:
     button("Lamp two").click(); assert calls() == ["homeassistant.toggle"] and opened() == []
     assert press(button("Lamp two"), 200) == past("light.b")[:0] and calls() == ["homeassistant.toggle"]
     assert press(home.locator(".fav", has_text="Theatre LED")) == past("light.dead")
-    assert press(button("Turn off")) == past("climate.ac") and calls() == []
+    assert press(button("Turn off AC")) == past("climate.ac") and calls() == []
     assert press(home.locator(".alarm")) == past("alarm_control_panel.a") and title() == "Home"
     assert press(nav("Energy")) == past("sensor.pv") and title() == "Home"
     assert press(nav("Air con")) == past("sensor.t") and title() == "Home"

@@ -240,18 +240,19 @@ function airconCard(app, settings) {
   const warmer = pushButton({ class: 'round', 'aria-label': 'Warmer' }, () => step.press(by()), '+');
   const floors = ['up', 'down'].map((f) => ({ name: f === 'up' ? 'Up' : 'Down', ids: (settings.rooms?.[f] || []).map((r) => r.temperature).filter(Boolean), el: h('span', {}) })).filter((f) => f.ids.length);
   const mode = h('span', {});
-  const pause = pushButton({ class: 'quick' }, () => runFor(app, 'Smart AC', asList(pausedUntil() ? s.smart.resume : s.smart.pause)));
-  const power = pushButton({ class: 'quick' }, () => change({ action: ac().state === 'off' ? 'climate.turn_on' : 'climate.turn_off', target }));
-  holdHistory(pause, s.smart?.enabled);
+  // The air con's own power button, then Smart AC in a box of its own, so its state and button read as its.
+  const powerWords = h('span', {});
+  const power = pushButton({ class: 'quick ac-power' }, () => change({ action: ac().state === 'off' ? 'climate.turn_on' : 'climate.turn_off', target }),
+    svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.4, 'stroke-linecap': 'round', 'aria-hidden': 'true' }, svg('path', { d: 'M12 3v8' }), svg('path', { d: 'M6.4 6.6a8 8 0 1 0 11.2 0' })), powerWords);
   holdHistory(power, s.entity);
+  const smartState = h('b', {});
+  const pause = pushButton({ class: 'ac-smart-act' }, () => runFor(app, 'Smart AC', asList(pausedUntil() ? s.smart.resume : s.smart.pause)));
+  // With Smart AC thinking set up, its words open it.
+  const smartWords = h(app.thinking ? 'button' : 'div', { class: 'ac-smart-words', ...(app.thinking ? { type: 'button', 'aria-label': 'Smart AC thinking', onclick: () => app.openThinking() } : {}) }, h('small', {}, 'Smart AC'), smartState);
+  const smartBox = s.smart ? h('div', { class: 'ac-smart' }, smartWords, pause) : null;
+  if (smartBox) holdHistory(smartBox, s.smart.enabled);
   const card = linkCard(app, 'aircon', 'Air con', 'half ac',
-    h('div', { class: 'ac-temp' }, temp, cooler, goal, warmer), h('div', { class: 'ac-floors' }, floors.map((f) => f.el), mode), h('div', { class: 'pair' }, s.smart ? pause : null, power));
-  // With Smart AC thinking set up, its line on the card opens it.
-  if (s.smart && app.thinking) {
-    const why = h('button', { type: 'button', class: 'card-note think-note', 'aria-label': 'Smart AC thinking', onclick: () => app.openThinking() });
-    card.note.replaceWith(why);
-    card.note = why;
-  }
+    h('div', { class: 'ac-temp' }, temp, cooler, goal, warmer), h('div', { class: 'ac-floors' }, floors.map((f) => f.el), mode), h('div', { class: 'ac-row' }, power, smartBox));
 
   function update() {
     const { hass } = app;
@@ -263,18 +264,21 @@ function airconCard(app, settings) {
     setText(mode, running ? MODES[state] || '' : '');
     for (const b of [cooler, warmer]) setAttr(b, 'aria-disabled', !running || !app.connected || step.value() == null);
     setAttr(power, 'aria-disabled', Boolean(bad) || !app.connected);
-    setText(power, running || bad ? 'Turn off' : 'Turn on');
+    setText(powerWords, running || bad ? 'Turn off AC' : 'Turn on AC');
     for (const f of floors) {
       const values = f.ids.map((id) => numberOf(hass, id)).filter((v) => v != null);
       setText(f.el, `${f.name} ${degrees(values.length ? values.reduce((a, b) => a + b, 0) / values.length : null)}`);
     }
-    const until = s.smart && smartOn() ? pausedUntil() : null;
-    setText(card.note, bad || (!s.smart ? '' : !smartOn() ? 'Smart AC off' : until ? `Paused until ${formatTime(until)}` : 'Smart AC in control'));
-    // A coloured box round the card while Smart AC is in charge, so a change here is a choice.
-    setAttr(card.el, 'data-smart', bad || !s.smart ? '' : !smartOn() ? 'off' : until ? 'paused' : 'on');
-    setText(pause, until ? 'Resume' : 'Pause');
-    setAttr(pause, 'aria-pressed', Boolean(until));
-    setAttr(pause, 'aria-disabled', !s.smart || !smartOn() || !app.connected);
+    setText(card.note, bad || '');
+    if (smartBox) {
+      const until = smartOn() ? pausedUntil() : null;
+      // The box's outline shows Smart AC's state: green in control, amber paused.
+      setAttr(smartBox, 'data-smart', !smartOn() ? 'off' : until ? 'paused' : 'on');
+      setText(smartState, !smartOn() ? 'Off' : until ? `Paused until ${formatTime(until)}` : 'In control');
+      setText(pause, until ? 'Resume' : 'Pause');
+      pause.hidden = !smartOn();
+      setAttr(pause, 'aria-disabled', !app.connected);
+    }
   }
   return { el: card.el, update };
 }
