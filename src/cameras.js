@@ -75,11 +75,32 @@ function camPerms(list) {
 
 // One camera's picture: stills every few seconds, with Home Assistant's own live view laid over them
 // once it is ready. `card` replaces the live view with any card, such as a WebRTC camera card.
+// The video element inside a camera card, through its shadow roots: a <video> (WebRTC or HLS),
+// or the <img> of a motion-JPEG stream.
+function camMedia(root, depth = 0) {
+  if (!root || depth > 14) return null;
+  if (root.tagName === 'VIDEO') return root;
+  if (root.tagName === 'IMG' && /camera_proxy_stream/.test(root.src || '')) return root;
+  for (const kid of [...(root.shadowRoot ? root.shadowRoot.children : []), ...(root.children || [])]) {
+    const found = camMedia(kid, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+// Live cards start one after another, a moment apart, so six streams don't all ask at once.
+let camQueue = Promise.resolve();
+function camTurn() {
+  const turn = camQueue.then(() => new Promise((go) => setTimeout(go, 400)));
+  camQueue = turn;
+  return turn;
+}
+
 function camView(app, cam, seconds, onShape) {
   let picture = h('img', { alt: '', draggable: 'false' });
   let loader = h('img', { alt: '', draggable: 'false' });
   const frame = h('span', { class: 'fill' });
-  const liveBox = h('span', { class: 'camera-live' });
+  const liveBox = h('span', { class: 'camera-live', 'data-playing': 'false' });
   const note = h('span', { class: 'cam-note', hidden: '' });
   const el = h('span', { class: 'cam-view' }, frame, liveBox, note);
   const liveConfig = cam.card || (cam.live !== false ? {
@@ -90,7 +111,14 @@ function camView(app, cam, seconds, onShape) {
   let making = false;
   let on = false;
   let taken = 0;
+  let playing = false;
+  let madeAt = 0;
+  let goodAt = 0;
+  let lastTime = -1;
+  let tries = 0;
+  let watch = 0;
 
+  // Stills carry on underneath until the live video is seen moving, and come back if it stops.
   const poll = poller(app, async () => {
     const path = app.hass.states[cam.entity]?.attributes.entity_picture;
     let ok = false;
@@ -117,24 +145,61 @@ function camView(app, cam, seconds, onShape) {
     making = true;
     try {
       const helpers = await window.loadCardHelpers?.();
+      // Wait until the camera has its place on the page, so the card starts at its real size.
+      for (let i = 0; i < 40 && on && !(el.isConnected && el.clientWidth > 0); i++) await new Promise((go) => setTimeout(go, 250));
+      await camTurn();
       if (!helpers || !on || live) return;
       const card = helpers.createCardElement(liveConfig);
       card.hass = app.hass;
       live = card;
       liveBox.replaceChildren(card);
-      taken = Date.now();
-      // One still first, for the camera's shape; after that the live view takes over.
-      setTimeout(() => { if (live && on) poll.stop(); }, 20000);
-      update();
+      madeAt = Date.now();
+      goodAt = 0;
+      lastTime = -1;
+      setPlaying(false);
     } catch (err) {
       console.warn('Tablet Dashboard: camera card', err);
     } finally { making = false; }
   }
 
+  function dropLive() {
+    liveBox.replaceChildren();
+    live = null;
+    setPlaying(false);
+  }
+
+  function setPlaying(now) {
+    if (now === playing && liveBox.dataset.playing === String(now)) return;
+    playing = now;
+    setAttr(liveBox, 'data-playing', now);
+    if (now) poll.stop();
+    else if (on) poll.start();
+    update();
+  }
+
+  // Every 2 seconds: is the live video actually moving?
+  function check() {
+    if (!on || !live) return;
+    const media = camMedia(live);
+    let moving = false;
+    if (media?.tagName === 'VIDEO') {
+      moving = media.readyState >= 2 && !media.paused && media.currentTime !== lastTime && lastTime >= 0;
+      lastTime = media.currentTime;
+      if (media.paused && media.readyState >= 2) media.play?.().catch(() => {});
+    } else if (media) {
+      moving = media.complete && media.naturalWidth > 0;
+    }
+    if (moving) { goodAt = Date.now(); tries = 0; }
+    const since = Date.now() - (goodAt || madeAt);
+    setPlaying(moving || (playing && since < 6000));
+    // Stuck for 30 seconds: make the card again, less often after each failed go.
+    if (since > 30000 * Math.min(4, 1 + tries)) { tries += 1; dropLive(); startLive(); }
+  }
+
   function update() {
-    if (live) { live.hass = app.hass; taken = Date.now(); }
+    if (live) live.hass = app.hass;
     const bad = problem(app.hass, cam.entity);
-    const old = Date.now() - taken > 60000;
+    const old = !playing && Date.now() - taken > 60000;
     note.hidden = !bad && !old;
     if (!note.hidden) setText(note, bad || (taken ? `Picture from ${formatTime(new Date(taken))}` : 'No picture yet'));
   }
@@ -142,8 +207,16 @@ function camView(app, cam, seconds, onShape) {
   return {
     el,
     update,
-    start() { if (on) return; on = true; poll.start(); startLive(); },
-    stop() { on = false; poll.stop(); liveBox.replaceChildren(); live = null; },
+    start() {
+      if (on) return;
+      on = true;
+      tries = 0;
+      poll.start();
+      startLive();
+      clearInterval(watch);
+      watch = setInterval(check, 2000);
+    },
+    stop() { on = false; poll.stop(); clearInterval(watch); dropLive(); },
   };
 }
 
