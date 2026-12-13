@@ -179,16 +179,17 @@ Works with no settings of its own: it uses the Home `aircon`, `rooms`, `plans` a
       log: sensor.example_log             # thinking, did, you: lists of { at, text }; with plan, opens Smart AC thinking
     groups:                               # bars that set every room in a group
       - { name: Upstairs, entity: cover.example_upstairs }
+      - { name: Garage, entity: cover.example_garage, floor: down }   # floor: only if it can't be told from the group's dampers
 ```
-Rooms take two more settings for this page: `smart_name`, when the automatic control calls the room something else, and `smart: false`, for a room it never touches.
+Rooms take three more settings for this page: `smart_name`, when the automatic control calls the room something else, `smart: false`, for a room it never touches, and `tile: wide`, `tile: left` or `tile: right`, for a room tile that takes a whole row or sits in that column.
 
 **Air con** has the target with − and +, the mode and fan buttons, the off timer and the Smart AC box. Any change here pauses Smart AC first, as on Home. The box says what Smart AC would do and why, and Pause or Hand back now.
 
 **Smart AC thinking** is a sheet over any page, opened from Why in the Smart AC box, the Smart AC label on Home's air con card or the energy advice sheet. Left: what Smart AC wants now and why (house against target, room vote, energy, outside, holds, practice mode, the energy advice). Right: today's house temperature, battery and air con running, and what it planned, did and saw you change, back to midnight, with All, Plans, Did and You. Earlier entries come from Home Assistant's history of `smart.log`; it needs `smart.plan` or `smart.log` (under the Air con page's `smart` or Home's `aircon.smart`).
 
-**Rooms** shows the floor plans as on Home, with rooms whose zone is off dashed (rooms with no sensor have no outline). Tap a room to find its tile below.
+**Downstairs** and **Upstairs** each have their own card beside the Air con card, with the floor's plan, its room tiles and its groups. Both plans are the same height. Rooms whose zone is off are dashed on the plan (rooms with no sensor have no outline); tap a room to find its tile. Tiles sit two to a row, left to right as the rooms sit on the plan, unless a room's `tile` says otherwise. A group sits on the floor most of its dampers are on.
 
-**Airflow** has a tile per room with a zone or damper: its temperature (tap for history; blank with no sensor), and a bar for its damper (drag or tap, in 5% steps; sent when you let go). The bar also turns the room on and off: 0% turns its zone off, anything above turns it back on. Changing a damper never pauses Smart AC; a room it has handed to you says "Yours until".
+**Room tiles**, one per room with a zone or damper, show its temperature (tap for history; blank with no sensor) and a bar for its damper (drag or tap, in 5% steps; sent when you let go). The bar also turns the room on and off: 0% turns its zone off, anything above turns it back on. Changing a damper never pauses Smart AC; a room it has handed to you says "Yours until".
 
 ### Cameras
 Every camera plays live at once, each at its own shape and never cropped: the page reads each camera's shape from its picture and lays them out in rows that fill the space. Tap a camera for full screen (‹ and › step through, Close goes back); the other cameras stop while it is open.

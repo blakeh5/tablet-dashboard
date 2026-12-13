@@ -1,5 +1,5 @@
-// Air con page: the air con itself and Smart AC on the left; both floor plans, each room's
-// airflow and the group controls on the right. Each part is its own card, so they can stack later.
+// Air con page: the air con itself and Smart AC on the left, then a card per floor (downstairs, then
+// upstairs) with its plan, each room's airflow and its groups. Each part is its own card, so they can stack later.
 // It uses Home's air con, rooms, plans and comfort settings unless the page gives its own.
 
 const AIR_MODES = [['off', 'Off'], ['cool', 'Cool'], ['heat', 'Heat'], ['fan_only', 'Fan'], ['dry', 'Dry'], ['auto', 'Auto'], ['heat_cool', 'Auto']];
@@ -242,16 +242,24 @@ function airconPage(app, page, settings) {
     void tile.offsetWidth;
     tile.classList.add('air-flash');
   };
-  const plansDrawn = floors.map((f) => createFloorPlan(app, f === 'up' ? 'Upstairs' : 'Downstairs', allRooms[f], plans[f], { comfort, tap: flash, isOff: zoneOff }));
-  const key = (cls, text) => h('span', { class: `key ${cls}` }, h('i', {}), text);
-  const planCard = plansDrawn.length ? h('section', { class: 'card air-card air-plans', 'aria-label': 'Floor plans' },
-    h('div', { class: 'card-head' }, h('h2', {}, 'Rooms'), h('span', { class: 'card-note air-keys' }, key('cool', 'Cooler'), key('comfy', 'On target'), key('warm', 'Warmer'), key('off', 'Off'))),
-    h('div', { class: 'plans' }, plansDrawn.map((p) => p.el))) : null;
-  const roomCard = tiles.length ? h('section', { class: 'card air-card', 'aria-label': 'Airflow' },
-    h('div', { class: 'card-head' }, h('h2', {}, 'Airflow'), h('span', { class: 'card-note' }, 'Drag a bar to set a room\'s airflow')),
-    h('div', { class: 'air-rooms' }, tiles.map((t) => t.el))) : null;
+  // ---- Floors: one card per floor, downstairs on the left, with its plan, its room tiles and its groups.
+  // Tiles run left to right as the rooms sit on the plan, two to a row. A room's `tile: wide` takes a whole
+  // row and `tile: left` or `tile: right` puts it in that column.
+  const plansDrawn = [];
+  const tileGrid = (list) => h('div', { class: 'air-grid' }, list.map((t) => {
+    const cls = { wide: ' air-wide', left: ' air-left', right: ' air-right-col' }[t.room.tile] || '';
+    if (cls) t.el.classList.add(cls.trim());
+    return t.el;
+  }));
+  const across = (room) => {
+    const shape = roomShape(room.plan);
+    return shape ? shape.reduce((sum, [x]) => sum + x, 0) / shape.length : Infinity;
+  };
+  const tilesOn = (f) => tiles.filter((t) => allRooms[f].includes(t.room))
+    .map((t, i) => [t, i]).sort(([a, i], [b, j]) => across(a.room) - across(b.room) || i - j).map(([t]) => t);
 
-  // ---- Groups: cover groups that move several dampers at once.
+  // ---- Groups: cover groups that move several dampers at once. Each sits on the floor its rooms are on,
+  // found from the group's dampers, or set with `floor: up` or `floor: down`.
   const groups = asList(settings.groups).map((g) => {
     const count = h('small', {});
     const bar = airBar(app, g.name, {
@@ -261,6 +269,7 @@ function airconPage(app, page, settings) {
     });
     const el = h('div', { class: 'air-group' }, h('b', {}, g.name, count), bar.el);
     return {
+      g,
       el,
       update() {
         const n = asList(app.hass.states[g.entity]?.attributes.entity_id).length;
@@ -269,9 +278,37 @@ function airconPage(app, page, settings) {
       },
     };
   });
-  const groupCard = groups.length ? h('section', { class: 'card air-card', 'aria-label': 'Groups' },
-    h('div', { class: 'card-head' }, h('h2', {}, 'Groups'), h('span', { class: 'card-note' }, 'Sets every room in the group')),
-    h('div', { class: 'air-groups' }, groups.map((g) => g.el))) : null;
+  const groupFloor = (g) => {
+    if (floors.includes(g.floor)) return g.floor;
+    const members = asList(app.hass?.states[g.entity]?.attributes.entity_id);
+    const count = (f) => allRooms[f].filter((r) => r.damper && members.includes(r.damper)).length;
+    return floors.reduce((best, f) => (count(f) > count(best) ? f : best), floors[0]);
+  };
+  const key = (cls, text) => h('span', { class: `key ${cls}` }, h('i', {}), text);
+  const keys = h('span', { class: 'card-note air-keys' }, key('cool', 'Cooler'), key('comfy', 'On target'), key('warm', 'Warmer'), key('off', 'Off'));
+  const floorCards = floors.map((f, i) => {
+    const name = f === 'up' ? 'Upstairs' : 'Downstairs';
+    const plan = createFloorPlan(app, name, allRooms[f], plans[f], { comfort, tap: flash, isOff: zoneOff });
+    plansDrawn.push(plan);
+    const groupBox = h('div', { class: 'air-grid' });
+    const card = h('section', { class: 'card air-card air-floor', 'aria-label': name },
+      h('div', { class: 'card-head' }, h('h2', {}, name), i === floors.length - 1 ? keys : h('span', { class: 'card-note' }, 'Drag a bar to set airflow')),
+      h('div', { class: 'air-floor-plan' }, plan.el),
+      tileGrid(tilesOn(f)),
+      h('div', { class: 'air-floor-groups' }, h('p', { class: 'air-label' }, 'Groups'), groupBox));
+    return { f, card, groupBox };
+  });
+  let groupsPlaced = '';
+  function placeGroups() {
+    const where = groups.map((x) => groupFloor(x.g));
+    if (where.join() === groupsPlaced) return;
+    groupsPlaced = where.join();
+    for (const fc of floorCards) {
+      const mine = groups.filter((x, i) => where[i] === fc.f).map((x) => x.el);
+      fc.groupBox.replaceChildren(...mine);
+      fc.groupBox.parentElement.hidden = !mine.length;
+    }
+  }
 
   function update() {
     const { hass } = app;
@@ -339,14 +376,14 @@ function airconPage(app, page, settings) {
       setText(smartLine, on ? planLine(Boolean(until)) : 'The air con only changes when you change it.');
     }
 
+    placeGroups();
     tiles.forEach((t) => t.update());
     plansDrawn.forEach((p) => p.update());
     groups.forEach((g) => g.update());
   }
 
-  const right = h('div', { class: 'air-right' }, planCard, roomCard, groupCard);
   return {
-    el: h('section', { class: 'page air', 'aria-label': page.name }, acCard, right),
+    el: h('section', { class: 'page air', 'data-floors': floorCards.length, 'aria-label': page.name }, acCard, ...floorCards.map((fc) => fc.card)),
     update,
     show() { plansDrawn.forEach((p) => p.show()); },
     hide() { plansDrawn.forEach((p) => p.hide()); },

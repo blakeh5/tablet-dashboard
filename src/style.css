@@ -518,9 +518,9 @@ button.en-bar,button.en-row,button.en-figure,.en-open{width:100%}
 
 /* ---- Air con page */
 .page.air{display:grid;grid-template-columns:330px minmax(0,1fr);gap:14px}
+.page.air[data-floors="2"]{grid-template-columns:330px minmax(0,1fr) minmax(0,1fr)}
 .air .card>div{pointer-events:auto}
 .air-card{padding:14px 16px;display:flex;flex-direction:column;gap:8px}
-.air-right{display:flex;flex-direction:column;gap:14px;min-width:0;min-height:0}
 .air-ac{gap:12px}
 .air-status{color:var(--mute);font-size:17px;margin-top:-6px;font-weight:600}
 .air-status[data-running=true]{color:var(--ink)}
@@ -557,11 +557,21 @@ button.en-bar,button.en-row,button.en-figure,.en-open{width:100%}
 .air-smart-top button{height:40px;padding:0 14px;border-radius:10px;background:var(--card);font-weight:600;font-size:16px;white-space:nowrap}
 .air-smart p{margin:6px 0 0;font-size:16px;line-height:1.3}
 .air-smart p:empty{display:none}
-.air-plans .plans{flex:none;height:226px;justify-content:flex-start}
+.air-floor{min-width:0;min-height:0}
+.air-floor .card-head{flex-wrap:nowrap}
+.air-floor-plan{flex:none;height:214px;display:flex;justify-content:center}
+.air-floor .plan-floor{display:none}
+.air-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.air-grid .air-wide{grid-column:1/3}
+.air-grid .air-left{grid-column:1}
+.air-grid .air-right-col{grid-column:2}
+.air-floor-groups{margin-top:auto;display:flex;flex-direction:column}
+.air-floor-groups[hidden]{display:none}
+.air-floor .air-room{grid-template-rows:auto 40px 18px;gap:5px}
+.air-floor .air-room-foot{min-height:0;justify-content:flex-end}
 .air-keys{display:flex;gap:12px;font-size:14px}
 .key.off i{box-shadow:inset 0 0 0 2px #8a98a8;background:repeating-linear-gradient(90deg,transparent 0 3px,var(--card) 3px 5px)}
 .plan-room[data-off=true] .plan-edge{stroke-dasharray:6 4}
-.air-rooms{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .air-room{border-radius:14px;background:var(--raise);padding:8px 10px;display:grid;grid-template-rows:auto 40px auto;gap:6px}
 .air-room.air-flash{animation:air-flash 1s}
 @keyframes air-flash{0%,60%{outline:4px solid #ff8a3c;outline-offset:-4px}100%{outline:4px solid transparent;outline-offset:-4px}}
@@ -578,7 +588,6 @@ button.en-bar,button.en-row,button.en-figure,.en-open{width:100%}
 .air-room[data-on=false] .air-bar span{color:var(--mute)}
 .air-room-foot{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:30px;font-size:14px;color:var(--mute)}
 .air-room-foot em{font-style:normal;text-align:right;line-height:1.1}
-.air-groups{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px}
 .air-group{border-radius:14px;background:var(--raise);padding:8px 10px;display:flex;flex-direction:column;gap:6px}
 .air-group b{font-size:17px}
 .air-group small{font-size:14px;color:var(--mute);font-weight:500;margin-left:6px}

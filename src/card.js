@@ -55,12 +55,14 @@ function checkAircon(air, fail) {
     for (const key of ['control', 'plan', 'log']) if (air.smart[key] != null && typeof air.smart[key] !== 'string') fail(`aircon: smart "${key}" must be an entity`);
   }
   if (air.groups && (!Array.isArray(air.groups) || air.groups.some((g) => !g?.name || typeof g.entity !== 'string'))) fail('aircon: "groups" must be a list, each with a "name" and "entity"');
+  if (asList(air.groups).some((g) => g?.floor != null && !['up', 'down'].includes(g.floor))) fail('aircon: a group\'s "floor" can be up or down');
 }
 
 function checkRoomControls(rooms, where, fail) {
   for (const room of ['up', 'down'].flatMap((f) => asList(rooms?.[f]))) {
     for (const key of ['zone', 'damper', 'smart_name']) if (room?.[key] != null && typeof room[key] !== 'string') fail(`${where}: room "${room.name}": "${key}" must be ${key === 'smart_name' ? 'a name' : 'an entity'}`);
     if (room?.smart != null && room.smart !== false) fail(`${where}: room "${room.name}": "smart" can only be false`);
+    if (room?.tile != null && !['wide', 'left', 'right'].includes(room.tile)) fail(`${where}: room "${room.name}": "tile" can be wide, left or right`);
   }
 }
 
