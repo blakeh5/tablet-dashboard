@@ -240,10 +240,9 @@ function airconCard(app, settings) {
   const warmer = pushButton({ class: 'round', 'aria-label': 'Warmer' }, () => step.press(by()), '+');
   const floors = ['up', 'down'].map((f) => ({ name: f === 'up' ? 'Up' : 'Down', ids: (settings.rooms?.[f] || []).map((r) => r.temperature).filter(Boolean), el: h('span', {}) })).filter((f) => f.ids.length);
   const mode = h('span', {});
-  // The air con's own power button, then Smart AC in a box of its own, so its state and button read as its.
-  const powerWords = h('span', {});
-  const power = pushButton({ class: 'quick ac-power' }, () => change({ action: ac().state === 'off' ? 'climate.turn_on' : 'climate.turn_off', target }),
-    svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.4, 'stroke-linecap': 'round', 'aria-hidden': 'true' }, svg('path', { d: 'M12 3v8' }), svg('path', { d: 'M6.4 6.6a8 8 0 1 0 11.2 0' })), powerWords);
+  // The air con's own power button sits top right, ringed while it runs; Smart AC has the bottom row to itself.
+  const power = pushButton({ class: 'ac-power' }, () => change({ action: ac().state === 'off' ? 'climate.turn_on' : 'climate.turn_off', target }),
+    svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.4, 'stroke-linecap': 'round', 'aria-hidden': 'true' }, svg('path', { d: 'M12 3v8' }), svg('path', { d: 'M6.4 6.6a8 8 0 1 0 11.2 0' })));
   holdHistory(power, s.entity);
   const smartState = h('b', {});
   const pause = pushButton({ class: 'ac-smart-act' }, () => runFor(app, 'Smart AC', asList(pausedUntil() ? s.smart.resume : s.smart.pause)));
@@ -252,7 +251,8 @@ function airconCard(app, settings) {
   const smartBox = s.smart ? h('div', { class: 'ac-smart' }, smartWords, pause) : null;
   if (smartBox) holdHistory(smartBox, s.smart.enabled);
   const card = linkCard(app, 'aircon', 'Air con', 'half ac',
-    h('div', { class: 'ac-temp' }, temp, cooler, goal, warmer), h('div', { class: 'ac-floors' }, floors.map((f) => f.el), mode), h('div', { class: 'ac-row' }, power, smartBox));
+    h('div', { class: 'ac-temp' }, temp, cooler, goal, warmer), h('div', { class: 'ac-floors' }, floors.map((f) => f.el), mode), smartBox ? h('div', { class: 'ac-row' }, smartBox) : null);
+  card.note.after(power);
 
   function update() {
     const { hass } = app;
@@ -264,7 +264,8 @@ function airconCard(app, settings) {
     setText(mode, running ? MODES[state] || '' : '');
     for (const b of [cooler, warmer]) setAttr(b, 'aria-disabled', !running || !app.connected || step.value() == null);
     setAttr(power, 'aria-disabled', Boolean(bad) || !app.connected);
-    setText(powerWords, running || bad ? 'Turn off AC' : 'Turn on AC');
+    setAttr(power, 'aria-label', running || bad ? 'Turn off AC' : 'Turn on AC');
+    setAttr(power, 'data-on', running);
     for (const f of floors) {
       const values = f.ids.map((id) => numberOf(hass, id)).filter((v) => v != null);
       setText(f.el, `${f.name} ${degrees(values.length ? values.reduce((a, b) => a + b, 0) / values.length : null)}`);

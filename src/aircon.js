@@ -158,9 +158,11 @@ function airconPage(app, page, settings) {
   const smartButton = pushButton({}, () => runFor(app, 'Smart AC', asList(pausedUntil() ? smart.resume : smart.pause)));
   const smartLine = h('p', {});
   // Why it wants what it wants: the line and a button open Smart AC thinking.
-  const whyButton = app.thinking ? h('button', { type: 'button', class: 'air-why', onclick: () => app.openThinking() }, 'Why') : null;
+  const whyButton = app.thinking ? h('button', { type: 'button', class: 'air-why', 'aria-label': 'Why', onclick: () => app.openThinking() },
+    svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'aria-hidden': 'true' },
+      svg('circle', { cx: 12, cy: 12, r: 9.5 }), svg('path', { d: 'M9.4 9.3a2.7 2.7 0 1 1 3.8 2.5c-.8.3-1.2 1-1.2 1.8v.5' }), svg('circle', { cx: 12, cy: 17.2, r: 0.6, fill: 'currentColor' }))) : null;
   const smartText = app.thinking ? h('button', { type: 'button', class: 'air-smart-line', onclick: () => app.openThinking() }, smartLine) : smartLine;
-  const smartBox = smart ? h('div', { class: 'air-smart' }, h('div', { class: 'air-smart-head' }, h('b', {}, 'Smart AC'), smartSwitch), h('div', { class: 'air-smart-top' }, smartTitle, h('span', { class: 'air-smart-buttons' }, whyButton, smartButton)), smartText) : null;
+  const smartBox = smart ? h('div', { class: 'air-smart' }, h('div', { class: 'air-smart-head' }, h('b', {}, 'Smart AC'), whyButton, smartSwitch), h('div', { class: 'air-smart-top' }, smartTitle, smartButton), smartText) : null;
   if (smart) holdHistory(smartTitle.parentElement, smart.enabled);
 
   const acCard = h('section', { class: 'card air-card air-ac', 'aria-label': 'Air con' },

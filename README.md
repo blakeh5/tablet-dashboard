@@ -120,7 +120,7 @@ The house picture shows the time, the advice and the weather: now, then today's 
 
 **Notices** sit at the top of the calendar card while their entity is on. Tap once and it asks to clear it, tap again to turn the entity off, and Undo turns it back on for 10 seconds. **People** sit under the notices, with their picture from the person entity and where they are (Home, a zone name, or Out). Tap a person for their details.
 
-The air con card's bottom row has Turn off AC (or Turn on AC), for the air con itself, and a Smart AC box with its state (In control, Paused until, or Off) and its own Pause or Resume button. The box has a green outline while Smart AC is in control and amber while it is paused. Tap its words for Smart AC thinking.
+The air con card has a power button at the top right for the air con itself, ringed while it runs. Its bottom row is a Smart AC box with its state (In control, Paused until, or Off) and its own Pause or Resume button. The box has a green outline while Smart AC is in control and amber while it is paused. Tap its words for Smart AC thinking.
 
 ### Weather
 Works with no settings of its own: it uses the Home `weather` (now) and `forecast` (daily), and takes the hourly forecast from whichever of them offers one, and its side button shows the temperature now. Tap the weather on Home to open it. Everything below is optional.
@@ -183,7 +183,7 @@ Works with no settings of its own: it uses the Home `aircon`, `rooms`, `plans` a
 ```
 Rooms take three more settings for this page: `smart_name`, when the automatic control calls the room something else, `smart: false`, for a room it never touches, and `tile: wide`, `tile: left` or `tile: right`, for a room tile that takes a whole row or sits in that column.
 
-**Air con** has the target with − and +, the mode and fan buttons, the off timer and the Smart AC box. Any change here pauses Smart AC first, as on Home. The box has a switch that turns Smart AC off or back on altogether (its `enabled` entity), and says what Smart AC would do and why, with Pause or Hand back now.
+**Air con** has the target with − and +, the mode and fan buttons, the off timer and the Smart AC box. Any change here pauses Smart AC first, as on Home. The box has a switch that turns Smart AC off or back on altogether (its `enabled` entity) and a ? button for Smart AC thinking, and says what Smart AC would do and why, with Pause or Hand back now.
 
 **Smart AC thinking** is a sheet over any page, opened from Why in the Smart AC box, the Smart AC label on Home's air con card or the energy advice sheet. Left: what Smart AC wants now and why (house against target, room vote, energy, outside, holds, practice mode, the energy advice). Right: today's house temperature, battery and air con running, and what it planned, did and saw you change, back to midnight, with All, Plans, Did and You. Earlier entries come from Home Assistant's history of `smart.log`; it needs `smart.plan` or `smart.log` (under the Air con page's `smart` or Home's `aircon.smart`).
 
