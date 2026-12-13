@@ -120,7 +120,7 @@ The house picture shows the time, the advice and the weather: now, then today's 
 
 **Notices** sit at the top of the calendar card while their entity is on. Tap once and it asks to clear it, tap again to turn the entity off, and Undo turns it back on for 10 seconds. **People** sit under the notices, with their picture from the person entity and where they are (Home, a zone name, or Out). Tap a person for their details.
 
-The air con card has a power button at the top right for the air con itself, ringed while it runs. Its bottom row is a Smart AC box with its state (In control, Paused until, or Off) and its own Pause or Resume button. The box has a green outline while Smart AC is in control and amber while it is paused. Tap its words for Smart AC thinking.
+The air con card has a power button at the top right for the air con itself, and the whole card has a green outline while the air con runs. Its bottom row is a Smart AC box with its state (In control, Paused until, or Off) and its own Pause or Resume button. The box has a green outline while Smart AC is in control and amber while it is paused. Tap its words for Smart AC thinking.
 
 ### Weather
 Works with no settings of its own: it uses the Home `weather` (now) and `forecast` (daily), and takes the hourly forecast from whichever of them offers one, and its side button shows the temperature now. Tap the weather on Home to open it. Everything below is optional.
