@@ -80,6 +80,22 @@ function checkCameras(cams, fail) {
   if (cams.camera_seconds != null && !(cams.camera_seconds > 0)) fail('cameras: "camera_seconds" must be a number');
 }
 
+function checkMusic(music, fail) {
+  const ma = music.assistant;
+  if (ma != null) {
+    if (!Array.isArray(ma.speakers) || ma.speakers.some((s) => !s?.name || typeof s.entity !== 'string')) fail('music: assistant needs a list of "speakers", each with a "name" and "entity"');
+    if (ma.config_entry != null && typeof ma.config_entry !== 'string') fail('music: assistant "config_entry" must be Music Assistant\'s entry ID');
+  }
+  const ec = music.echos;
+  if (ec != null) {
+    if (typeof ec.spotify !== 'string') fail('music: echos needs "spotify", the Spotify entity');
+    if (!Array.isArray(ec.groups) || ec.groups.some((g) => !g?.name || !Array.isArray(g.echos))) fail('music: echos needs a list of "groups", each with a "name" and a list of "echos"');
+    for (const g of ec.groups) if (g.echos.some((e) => !e?.name || typeof e.entity !== 'string')) fail(`music: every Echo in "${g.name}" needs a "name" and "entity"`);
+    if (ec.all != null && typeof ec.all !== 'object') fail('music: echos "all" must have a "name" and "source"');
+  }
+  if (music.pinned != null && (!Array.isArray(music.pinned) || music.pinned.some((p) => typeof p !== 'string'))) fail('music: "pinned" must be a list of playlist names');
+}
+
 // The Cameras side button shows the latest movement unless it is given something else.
 function withCameras(pages) {
   const c = pages.cameras;
@@ -123,6 +139,7 @@ function checkConfig(config) {
     if (id === 'weather' && page) checkWeather(page, fail);
     if (id === 'aircon' && page) checkAircon(page, fail);
     if (id === 'cameras' && page) checkCameras(page, fail);
+    if (id === 'music' && page) checkMusic(page, fail);
     if ((id === 'aircon' || id === 'home') && page?.rooms) checkRoomControls(page.rooms, id, fail);
     const grouped = id === 'lights' ? page?.groups : null;
     if (grouped && (!Array.isArray(grouped) || grouped.some((g) => !g?.name || !Array.isArray(g.tiles)))) fail('lights: "groups" must be a list, each with a "name" and "tiles"');

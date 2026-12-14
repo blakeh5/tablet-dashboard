@@ -283,6 +283,35 @@ With `front` or `groups`, the Lights page replaces the plain tiles. The house pi
 ```
 All off takes two taps. It turns off the front lights and every room tile that is on, except tiles with `all_off: false` or `confirm`.
 
+### Music
+Now playing and Up next on the left; Play on and the library on the right. Music plays on one of two sides at a time: **Music Assistant** speakers (tick any mix) or the **Echos** through Spotify (one Echo, or one group saved in the Alexa app). The side that plays grows and the other fades; picking a speaker on the faded side asks first, then stops the music there and starts it again on the new side.
+```yaml
+  music:
+    status: { type: playing, entities: [media_player.example_soundbar] }
+    assistant:
+      config_entry: 01ABC...              # Music Assistant's entry ID; found by itself if the tablet's user is an admin
+      speakers:
+        - { name: Soundbar, note: Living room, entity: media_player.example_soundbar }
+        - { name: Kitchen, entity: media_player.example_kitchen }
+    echos:
+      spotify: media_player.spotify       # Spotify plays on the Echos through Spotify Connect
+      all: { name: Everywhere, source: Everywhere }    # optional: a bar across the top
+      groups:
+        - name: Upstairs
+          source: Upstairs                # the name in Spotify's list of devices; defaults to the name
+          echos:
+            - { name: Bedroom, entity: media_player.example_bedroom_echo }
+            - { name: Study, entity: media_player.example_study_echo, source: "Office" }
+    pinned: [Morning, Dinner party]       # playlist names, shown as tiles under the search box
+```
+**Music Assistant:** ticked speakers are joined to the first one, or a Music Assistant group with exactly those speakers plays instead. While playing, ticking or unticking a speaker joins or leaves it mid-song.
+
+**Echos:** every bar and Echo is a button and only one is lit. The page wakes Spotify on that Echo or group (`select_source`), then plays by Spotify's ID. While playing, picking another Echo moves the music with no gap. Spotify can only play on one Echo or a group saved in the Alexa app, so save any other mix as a group there and add it here. Playlists that only exist in Music Assistant can't play on the Echos.
+
+**Library:** your Music Assistant playlists (recently played and all), and search across songs, artists, albums and playlists. Shuffle applies when a playlist starts.
+
+**Up next:** on Music Assistant, the next song, then the playlist's songs in order; on the Echos, the playlist's songs in order, as Spotify doesn't share its queue. The corner button on Now playing opens full screen.
+
 ## Development
 `npm run build` joins `src/` into `dist/tablet-dashboard.js`. `npm test` checks it in Chrome against a pretend Home Assistant (needs Python and Playwright). Change the version in `package.json`, build, and push to main: the release is published automatically.
 

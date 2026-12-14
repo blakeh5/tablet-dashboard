@@ -8,7 +8,7 @@ const PAGES = [
   { id: 'cameras', name: 'Cameras', icon: 'M3 7h12v10H3zM15 11l6-4v10l-6-4', build: camerasPage },
   { id: 'energy', name: 'Energy', icon: 'M13 3 5 14h6l-1 7 8-11h-6z', build: energyPage },
   { id: 'lights', name: 'Lights', icon: 'M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-1 1-1 2-1 4H9c0-2 0-3-1-4z', build: lightsPage },
-  { id: 'music', name: 'Music', icon: 'M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0' },
+  { id: 'music', name: 'Music', icon: 'M9 18V6l10-2v12M9 18a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0M19 16a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0', build: musicPage },
 ];
 
 // Stands in until a page is built: its title, plus any tiles given in the settings.
