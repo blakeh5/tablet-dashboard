@@ -312,6 +312,20 @@ Now playing and Up next on the left; Play on and the library on the right. Music
 
 **Up next:** on Music Assistant, the next song, then the playlist's songs in order; on the Echos, the playlist's songs in order, as Spotify doesn't share its queue. The corner button on Now playing opens full screen.
 
+### Phone
+
+On a screen narrower than 700 pixels the card shows the phone layout: one column of short cards that open with a tap, and Home, Air con, Cameras, Energy and More along the bottom. It uses the same settings as the tablet; nothing needs adding. To pick the layout on one device, hold the Auto/Light/Dark button and press **Layout** (Auto, Phone or Tablet).
+
+The chip at the top says **Home** or **Away**. Away means Home Assistant was opened through Nabu Casa, or through any address that isn't on the home network (a `.local` name, a private IP address, or a name with no dot counts as home). When away, Home starts with the alarm (if `cameras: alarm:` is set) and a list of cameras; Music is left off Home and can't be opened; camera pictures refresh every 30 seconds and one camera plays live at a time. In the Home Assistant app, set your home Wi-Fi name and internal URL so it uses the home address when you're home.
+
+```yaml
+phone:
+  width: 700               # optional: narrower than this shows the phone layout; 0 means never
+  home_hosts: [ha.example.com]   # optional: addresses that count as home
+  away_hosts: [192.168.1.2]      # optional: addresses that count as away
+  away_camera_seconds: 30  # optional
+```
+
 ## Development
 `npm run build` joins `src/` into `dist/tablet-dashboard.js`. `npm test` checks it in Chrome against a pretend Home Assistant (needs Python and Playwright). Change the version in `package.json`, build, and push to main: the release is published automatically.
 

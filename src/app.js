@@ -3,10 +3,11 @@ const THEMES = { auto: 'Auto', light: 'Light', dark: 'Dark' };
 const DESIGN = { width: 1280, height: 800 };
 
 class DashboardApp {
-  constructor(config, { onExit, onHistory }) {
+  constructor(config, { onExit, onHistory, onLayout }) {
     this.config = config;
     this.onExit = onExit;
     this.onHistory = onHistory;
+    this.onLayout = onLayout;
     this.hass = null;
     this.connected = true;
     this.page = null;
@@ -78,9 +79,21 @@ class DashboardApp {
       haptic(this.host);
     });
     label();
+    // Phone or tablet layout on this device: Auto picks by the screen's width.
+    const LAYOUTS = { auto: 'Auto', phone: 'Phone', tablet: 'Tablet' };
+    const layout = h('button', { type: 'button' });
+    const layoutLabel = () => setText(layout, `Layout: ${LAYOUTS[store.get('layout', 'auto')] || 'Auto'}`);
+    layout.addEventListener('click', () => {
+      const order = Object.keys(LAYOUTS);
+      store.set('layout', order[(order.indexOf(store.get('layout', 'auto')) + 1) % order.length]);
+      layoutLabel();
+      haptic(this.host);
+      this.onLayout?.();
+    });
+    layoutLabel();
     const close = () => { this.options.hidden = true; };
     const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-label': 'Options' },
-      h('h2', {}, 'Options'), vibration,
+      h('h2', {}, 'Options'), vibration, layout,
       h('button', { type: 'button', onclick: () => location.reload() }, 'Reload'),
       h('button', { type: 'button', onclick: () => { close(); this.onExit(); } }, 'Show Home Assistant menu'),
       h('button', { type: 'button', class: 'strong', onclick: close }, 'Close'),

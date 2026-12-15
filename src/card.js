@@ -119,6 +119,11 @@ function checkConfig(config) {
   const pages = withCameras(withWeather(given));
   if (config.theme && !THEMES[config.theme]) fail('"theme" must be auto, light or dark');
   if (config.idle_minutes != null && !(config.idle_minutes >= 0)) fail('"idle_minutes" must be a number');
+  const phone = config.phone;
+  if (phone != null && (typeof phone !== 'object' || Array.isArray(phone))) fail('"phone" must have settings under it');
+  if (phone?.width != null && !(phone.width >= 0)) fail('phone: "width" must be a number of pixels (0 means never)');
+  for (const key of ['home_hosts', 'away_hosts']) if (phone?.[key] != null && asList(phone[key]).some((x) => typeof x !== 'string')) fail(`phone: "${key}" must be a list of addresses`);
+  if (phone?.away_camera_seconds != null && !(phone.away_camera_seconds > 0)) fail('phone: "away_camera_seconds" must be a number');
   for (const [id, page] of Object.entries(pages)) {
     if (!PAGES.some((p) => p.id === id)) fail(`Unknown page "${id}". Use: ${PAGES.map((p) => p.id).join(', ')}`);
     const status = page?.status;
@@ -169,11 +174,34 @@ function checkConfig(config) {
 
 class TabletDashboardCard extends HTMLElement {
   setConfig(config) {
-    const checked = checkConfig(config);
+    this.checked = checkConfig(config);
+    this.build();
+  }
+
+  // The phone layout on a narrow screen (or when chosen in Options), the tablet layout otherwise.
+  build() {
+    const layout = layoutChoice(this.checked);
+    const App = layout === 'phone' ? PhoneApp : DashboardApp;
+    this.layout = layout;
     this.app?.stop();
-    this.app = new DashboardApp(checked, { onExit: () => this.exit(), onHistory: (entityId, view) => this.moreInfo(entityId, view) });
+    this.app = new App(this.checked, {
+      onExit: () => this.exit(),
+      onHistory: (entityId, view) => this.moreInfo(entityId, view),
+      onLayout: () => this.relayout(),
+    });
     if (this._hass) this.app.setHass(this._hass);
+    this.watchWidth();
     this.refresh();
+  }
+
+  relayout() { if (this.checked && layoutChoice(this.checked) !== this.layout) this.build(); }
+
+  watchWidth() {
+    this.widthQuery?.removeEventListener?.('change', this.onWidth);
+    const width = this.checked.phone?.width ?? 700;
+    this.onWidth ??= () => this.relayout();
+    this.widthQuery = width > 0 ? window.matchMedia?.(`(max-width: ${width - 0.02}px)`) : null;
+    this.widthQuery?.addEventListener?.('change', this.onWidth);
   }
 
   set hass(hass) {
