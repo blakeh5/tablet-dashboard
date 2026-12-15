@@ -201,6 +201,21 @@ function musicPage(app, page, settings) {
     const name = item.name.toLowerCase();
     return spotifyLists.find((c) => c.name.toLowerCase() === name)?.id || null;
   }
+  // Whether something in the library can play on the Echos: it has to be on Spotify too, by its link or
+  // as one of your Spotify playlists of the same name. True, false, or null while that's still being found out.
+  let listsAsked = false;
+  function askSpotifyLists() {
+    if (listsAsked || !hasSp) return;
+    listsAsked = true;
+    spotifyByName({ name: '' }).catch(() => {}).then(() => drawLibrary());
+  }
+  function onEchos(item) {
+    if (!hasSp || !item?.uri || muSpotifyId(item.uri)) return true;
+    if (!spotifyLists) return null;
+    const name = item.name.toLowerCase();
+    return spotifyLists.some((c) => c.name.toLowerCase() === name);
+  }
+
   async function spStart(item, target) {
     if (!await spotifyReady(target)) { app.toast(`Spotify didn't wake on ${target.name}`); return false; }
     let id = muSpotifyId(item.uri);
@@ -652,15 +667,22 @@ function musicPage(app, page, settings) {
   const libCard = h('section', { class: 'mu-card mu-lib', 'aria-label': 'Library' },
     h('div', { class: 'mu-lib-top' }, h('label', { class: 'mu-search' }, icon(MU_ICONS.search, 24), input), clear, shufflePill, foldPill, browsePill), where, pins, body);
 
+  // Anything that can't play on the Echos says so on its cover, and fades while the Echos are picked.
+  const noEcho = (item) => hasMa && hasSp && onEchos(item) === false;
+  const echoTag = (item) => (noEcho(item) ? h('span', { class: 'mu-only' }, 'Not on Echos') : null);
   const tile = (item, small) => {
     const art = muArt();
     art.set(app, item.name, item.image);
-    return pushButton({ class: 'mu-tile' }, () => play(item), art.el, item.name, small ? h('small', {}, small) : null);
+    const tag = echoTag(item);
+    if (tag) art.el.append(tag);
+    return pushButton({ class: 'mu-tile', 'data-echo': tag ? 'no' : null }, () => play(item), art.el, item.name, small ? h('small', {}, small) : null);
   };
   const pin = (item) => {
     const art = muArt();
     art.set(app, item.name, item.image);
-    return pushButton({ class: 'mu-pin' }, () => play(item), art.el, h('span', {}, item.name));
+    const tag = echoTag(item);
+    if (tag) art.el.append(tag);
+    return pushButton({ class: 'mu-pin', 'data-echo': tag ? 'no' : null }, () => play(item), art.el, h('span', {}, item.name));
   };
   const section = (title, note, ...content) => h('div', {}, h('div', { class: 'mu-sec-h' }, h('h2', {}, title), note ? h('span', { class: 'mute' }, note) : null), ...content);
   const KIND = { artist: 'Artist', album: 'Album', playlist: 'Playlist', track: 'Song' };
@@ -676,8 +698,11 @@ function musicPage(app, page, settings) {
     setAttr(shufflePill, 'aria-pressed', shuffleWanted());
     where.hidden = !open;
     whereTag.update(targetSide(), false);
+    libCard.dataset.side = targetSide();
+    if (open) askSpotifyLists();
     const pinList = pinned();
-    const pinKey = pinList.map((p) => `${p.name}|${p.image}`).join('|');
+    if (pinList.length) askSpotifyLists();
+    const pinKey = `${pinList.map((p) => `${p.name}|${p.image}`).join('|')}|${spotifyLists ? spotifyLists.length : '-'}`;
     if (pins.dataset.key !== pinKey) { pins.dataset.key = pinKey; pins.replaceChildren(...pinList.map(pin)); }
     pins.hidden = open || !pinList.length;
     body.hidden = !open;

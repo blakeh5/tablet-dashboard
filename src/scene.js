@@ -205,6 +205,16 @@ function energyLabels({ solar, house, battery, grid, level }) {
   };
 }
 
+// Today's kWh for one energy label: { solar, house, bought, sold, charged, discharged } sensors, each optional.
+function todayText(hass, t, id) {
+  const v = (key) => { const n = numberOf(hass, t[key]); return n == null ? null : n.toFixed(1); };
+  const pair = (a, b) => { const x = v(a); const y = v(b); return x == null && y == null ? '' : [x != null ? `in ${x}` : '', y != null ? `out ${y}` : ''].filter(Boolean).join(' · ') + ' kWh today'; };
+  if (id === 'solar' || id === 'house') return v(id) == null ? '' : `${v(id)} kWh today`;
+  if (id === 'grid') return pair('bought', 'sold');
+  if (id === 'battery') return pair('charged', 'discharged');
+  return '';
+}
+
 // Where each front light falls on the picture: [left, top, width, height].
 const BEAMS = {
   left_up: { boxes: [[311, 290, 72, 264]], from: '22% 100%' },
@@ -253,10 +263,11 @@ function createScene(app, settings) {
     const value = h('span', {});
     const name = h('span', {}, `${line.name} `);
     name.style.color = line.colour;
-    const label = h('button', { class: 'energy-label', type: 'button', onclick: () => app.openHistory(behind[line.id]) }, name, value);
+    const today = h('small', { class: 'energy-today', hidden: '' });
+    const label = h('button', { class: 'energy-label', type: 'button', onclick: () => app.openHistory(behind[line.id]) }, name, value, today);
     label.style.left = `${line.x}%`;
     label.style.top = `${line.y}%`;
-    return { ...line, base, flow, value, label };
+    return { ...line, base, flow, value, label, today };
   });
   const rain = h('div', { class: 'rain' });
   const missing = h('div', { class: 'scene-note', hidden: '' }, 'House pictures not found');
@@ -327,6 +338,12 @@ function createScene(app, settings) {
           const { kw, text } = energy[line.id];
           const moving = kw != null && Math.abs(kw) >= 0.05;
           setText(line.value, text);
+          if (settings.today) {
+            // Today's totals sit small under each label, and only for now, not while a day is replayed.
+            const t = moment ? '' : todayText(hass, settings.today, line.id);
+            line.today.hidden = !t;
+            setText(line.today, t);
+          }
           setStyle(line.base, 'opacity', moving ? 0.8 : 0.25);
           setAttr(line.flow, 'data-on', moving);
           if (moving) {

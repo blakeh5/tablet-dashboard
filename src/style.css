@@ -69,6 +69,8 @@ button.cover:active:not([aria-disabled=true]){transform:none;background:rgba(128
 @media (prefers-reduced-motion:reduce){.flow,.rain{animation:none}}
 .energy-label,.scene-note,.camera-note{position:absolute;background:#162231;color:#fff;border-radius:10px;padding:5px 10px;font-size:16px;font-weight:600;line-height:1.25;white-space:nowrap}
 .energy-label{transform:translate(-50%,-50%);z-index:1;border:0}
+.energy-today{display:block;font-size:13px;font-weight:500;line-height:1.2;opacity:.72;text-align:center}
+.energy-today[hidden]{display:none}
 button.energy-label:active:not([aria-disabled=true]){transform:translate(-50%,-50%) scale(.97)}
 .energy-label::after{content:"";position:absolute;inset:-9px -4px}
 .scene-note{left:50%;top:40%;transform:translateX(-50%)}
@@ -115,6 +117,15 @@ button.energy-label:active:not([aria-disabled=true]){transform:translate(-50%,-5
 .plan-name{font-size:13px;font-weight:600}
 .plan-temp{font-size:18px;font-weight:600}
 .plan-temp:empty{display:none}
+.plan-humid{position:relative;margin-top:2px;background:rgba(255,255,255,.86);border-radius:5px;padding:0 4px;font-size:13px;font-weight:700;line-height:1.15;white-space:nowrap}
+.plan-humid:empty{display:none}
+.wx-humid{margin-left:8px;font-size:15px;font-weight:700}
+.wx-humid[data-tone=wet]{color:#1f6cb8}
+.wx-humid[data-tone=dry]{color:#b55d0c}
+.stage[data-theme=dark] .wx-humid[data-tone=wet]{color:#7cc0ff}
+.stage[data-theme=dark] .wx-humid[data-tone=dry]{color:#f2a65e}
+.plan-humid[data-tone=wet]{color:#1f6cb8}
+.plan-humid[data-tone=dry]{color:#b55d0c}
 .plan-room[data-lit=true]::after{content:"";position:absolute;right:5px;top:5px;width:14px;height:14px;border-radius:50%;background:#ffd34d;box-shadow:0 0 12px 5px rgba(255,211,77,.7)}
 .plan-box.plain{display:flex;flex-wrap:wrap;gap:6px;padding:28px 6px 6px;background:var(--raise);width:340px}
 .plan-box.plain .plan-room{position:relative;overflow:hidden;flex:1 1 90px;min-height:60px;background:var(--card)}
@@ -170,8 +181,10 @@ button.energy-label:active:not([aria-disabled=true]){transform:translate(-50%,-5
 .fav[data-asking=true] .tile-state,.fav[aria-pressed=true] .tile-state{color:inherit}
 .fav[aria-disabled=true]{background:transparent;color:var(--mute);box-shadow:inset 0 0 0 2px var(--line);cursor:default}
 
-/* Music sits as a strip along the bottom of the house picture while something plays. */
-.music{position:absolute;right:8px;bottom:8px;width:470px;height:64px;padding:0 8px;display:flex;align-items:center;gap:8px;z-index:2;box-shadow:0 2px 10px rgba(0,0,0,.25)}
+/* While something plays, a small music card sits under the calendar. */
+.music{height:64px;flex:none;padding:0 8px 0 10px;display:flex;align-items:center;gap:8px;animation:music-in .35s ease-out}
+@keyframes music-in{from{transform:translateY(80px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.music{animation:none}}
 .music .card-head{display:none}
 .music .round,.music .play{width:46px;height:46px;font-size:26px}
 .music .art{width:46px;height:46px;border-radius:10px}
@@ -586,7 +599,8 @@ button.en-bar,button.en-row,button.en-figure,.en-open{width:100%}
 .air-grid .air-right-col{grid-column:2}
 .air-floor-groups{margin-top:auto;display:flex;flex-direction:column}
 .air-floor-groups[hidden]{display:none}
-.air-floor .air-room{grid-template-rows:auto 40px 18px;gap:5px}
+.air-floor .air-room{grid-template-rows:none;gap:5px}
+.air-floor .air-room-foot{height:18px}
 .air-floor .air-room-foot{min-height:0;justify-content:flex-end}
 .air-keys{display:flex;gap:12px;font-size:14px}
 .key.off i{box-shadow:inset 0 0 0 2px #8a98a8;background:repeating-linear-gradient(90deg,transparent 0 3px,var(--card) 3px 5px)}
@@ -605,6 +619,12 @@ button.en-bar,button.en-row,button.en-figure,.en-open{width:100%}
 .air-bar[aria-disabled=true]{cursor:default;opacity:.5}
 .air-room[data-on=false] .air-bar i{opacity:.25}
 .air-room[data-on=false] .air-bar span{color:var(--mute)}
+.air-fan{height:34px}
+.air-fan i{background:#a5dcc8}
+.stage[data-theme=dark] .air-fan i{background:#2f8a6c}
+.air-fan span{font-size:15px}
+.air-room[data-on=false] .air-fan i{opacity:1}
+.air-room[data-on=false] .air-fan span{color:inherit}
 .air-room-foot{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:30px;font-size:14px;color:var(--mute)}
 .air-room-foot em{font-style:normal;text-align:right;line-height:1.1}
 .air-group{border-radius:14px;background:var(--raise);padding:8px 10px;display:flex;flex-direction:column;gap:6px}
@@ -887,6 +907,9 @@ button.cam-open:active:not([aria-disabled=true]){transform:none}
 .mu-tile{display:flex;flex-direction:column;gap:6px;font-weight:600;font-size:16px;line-height:1.15;min-width:0;overflow-wrap:anywhere}
 .mu-tile .mu-art{width:100%;aspect-ratio:1;font-size:16px}
 .mu-tile small{font-weight:500;color:var(--mute);font-size:14px}
+.mu-only{position:absolute;left:6px;bottom:6px;z-index:1;padding:2px 7px;border-radius:8px;background:rgba(22,34,49,.85);color:#fff;font-size:12px;font-weight:700;line-height:1.3;white-space:nowrap}
+.mu-pin .mu-only{left:3px;bottom:3px;padding:1px 4px;border-radius:6px;font-size:10px}
+.mu-lib[data-side=sp] [data-echo=no]{opacity:.45}
 .mu-res{display:flex;flex-direction:column;gap:2px}
 
 .mu-full{position:absolute;inset:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:28px;padding:24px;border-radius:24px;z-index:3}
@@ -947,6 +970,14 @@ button.ph-card:active:not([aria-disabled=true]){transform:scale(.99)}
 .ph-btn svg{fill:currentColor}
 .ph-wide{width:100%}
 .ph-g2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.ph-flowgrid{display:flex;flex-direction:column}
+.ph-lines{display:block;width:100%;height:72px}
+.ph-wire{stroke:#162231;stroke-width:12}
+.ph-hub{fill:#162231}
+.stage[data-theme=dark] .ph-wire{stroke:#3a4d68}
+.stage[data-theme=dark] .ph-hub{fill:#3a4d68}
+.ph-flow{stroke-width:7;stroke-dasharray:1 19;animation-name:phflow}
+@keyframes phflow{to{stroke-dashoffset:-20}}
 .ph-g3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
 .ph-row{display:flex;align-items:center;gap:12px}
 .ph-hot{color:var(--ph-hot)}

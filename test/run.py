@@ -152,7 +152,7 @@ with sync_playwright() as p:
     # Air con page: mode, fan, timer and dampers; dampers never pause Smart AC
     push("'climate.ac': st('cool', {temperature: 22, hvac_modes: ['off', 'cool', 'heat', 'fan_only'], fan_modes: ['low', 'high', 'auto'], fan_mode: 'auto'})")
     nav("Air con").click(); air = page.locator(".page.air"); abtn = lambda name: air.get_by_role("button", name=name, exact=True)
-    has(air, "Smart AC in control"); has(air, "Upstairs"); has(air, "2 rooms")
+    has(air, "In control"); has(air, "Upstairs"); has(air, "2 rooms")
     abtn("Heat").click(); page.clock.run_for(50); assert calls() == ["script.pause", "climate.set_hvac_mode"]
     abtn("Fan low").click(); page.clock.run_for(50); assert calls() == ["script.pause", "climate.set_fan_mode"]
     abtn("1 hour").click(); page.clock.run_for(50); assert calls() == ["timer.start"]
@@ -168,13 +168,12 @@ with sync_playwright() as p:
     assert card("Music").is_hidden()  # an old paused song doesn't count
     song = "'media_player.b': st('playing', {volume_level: 0.2, media_title: 'A song with a long name that goes on', media_artist: 'A band with a long name too'})"
     push(song); assert card("Music").is_visible()
-    has(card("Music"), "Upstairs, volume 20"); button("Louder").click(); button("Louder").click(); page.clock.run_for(600)
-    assert page.evaluate("calls.at(-1)[2].volume_level") == 0.3 and calls() == ["media_player.volume_set"]
-    button("Next").click(); button("Pause").last.click(); page.clock.run_for(50); assert calls() == ["media_player.media_next_track", "media_player.media_pause"]
+    has(card("Music"), "Upstairs"); assert button("Louder").count() == 0  # the small card has only Pause and Next
+    button("Next").click(); card("Music").get_by_role("button", name="Pause").click(); page.clock.run_for(50); assert calls() == ["media_player.media_next_track", "media_player.media_pause"]
     stopped = "'media_player.b': st('paused', {volume_level: 0.2, media_title: 'A song'})"
     push(stopped); has(card("Music"), "paused")
     button("Play").click(); page.clock.run_for(50); assert calls() == ["media_player.media_play"]
-    push(song); button("Pause").last.click(); push(stopped); calls()
+    push(song); card("Music").get_by_role("button", name="Pause").click(); push(stopped); calls()
     page.clock.run_for(50_000); assert card("Music").is_visible()
     page.clock.run_for(11_000); assert card("Music").is_hidden()
     push(song); push("'media_player.b': st('idle')"); assert card("Music").is_visible()  # between songs

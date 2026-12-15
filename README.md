@@ -26,6 +26,7 @@ theme: auto          # auto, light or dark. Auto is dark after sunset
 idle_minutes: 5      # return to Home after this long without a touch; 0 = never
 sun: sun.sun
 people: { Alex: "#a9ceff", Sam: "#ffb3e3" }   # names used before a colon in calendar events
+humidity_range: [30, 60]   # humidity outside this shows as Humid or Dry (these are the defaults)
 pages:
   home:
     status: { type: clock }         # see "Home" below
@@ -74,6 +75,7 @@ Every part is optional. A part without settings says "Not set up".
     weather: weather.example_hourly       # the sky, rain and current temperature
     forecast: weather.example             # daily forecast
     hot_day: 35                           # today's and tomorrow's bars turn orange at this high
+    humidity: sensor.example_outside_humidity   # optional: outside humidity; else the weather entity's own
     pictures:                             # 1672 x 941 with a see-through sky; or a /local/ address
       day: media-source://media_source/local/house-day.webp
       night: media-source://media_source/local/house-night.webp
@@ -81,7 +83,7 @@ Every part is optional. A part without settings says "Not set up".
     energy: { solar: sensor.a, load: sensor.b, buy: sensor.c, sell: sensor.d, charge: sensor.e, discharge: sensor.f, battery: sensor.g }
     front_lights: { left_up: light.a, left_down: light.b, right_up: light.c, right_down: light.d, strip: light.e, plants: switch.f }
     rooms:                                # also used for the Up and Down averages
-      up: [{ name: Bedroom, temperature: sensor.h, zone: climate.i, damper: cover.j, lights: [light.m], plan: [40, 55, 35, 40] }]
+      up: [{ name: Bedroom, temperature: sensor.h, humidity: sensor.n, zone: climate.i, damper: cover.j, lights: [light.m], plan: [40, 55, 35, 40] }]
       down: [{ name: Living, temperature: sensor.k, plan: [[8, 8], [37, 8], [37, 63], [1, 63], [1, 29], [8, 29]] }]   # an L-shaped room by its corners
     plans:                                # a floor plan picture behind each floor's rooms
       up: { picture: media-source://media_source/local/plan-up.png, view: [25, 15, 50, 65] }
@@ -112,11 +114,11 @@ Every part is optional. A part without settings says "Not set up".
 
 The front door card plays the `camera`'s live video through Home Assistant's own picture card in live view, laid over a still picture that refreshes every `camera_seconds` until the video is up. To use another card for the video, give its settings as `camera_card` (for example `{ type: custom:webrtc-camera, entity: camera.example }` from the WebRTC Camera integration). Set `camera_live: false` to show only the stills. The alarm button under the picture shows only with `alarm: true`, and uses the Cameras page's `alarm` (or its side button's alarm entity).
 
-The music card only shows while one of the `players` is playing, as a strip along the bottom of the house picture. It stays for a minute after Pause is tapped on it. `start` is accepted but not shown.
+The music card only shows while one of the `players` is playing, as a small card under the calendar (the calendar shows fewer events to make room). It has the song, the speaker, Pause and Next; a tap anywhere else on it opens the Music page. It stays for a minute after Pause is tapped on it. `start` is accepted but not shown.
 
-The house picture shows the time, the advice and the weather: now, then today's and tomorrow's low and high as bars on the same 5 to 45° scale. Tap the weather for the Weather page, or anywhere else on the picture for Energy.
+The house picture shows the time, the advice and the weather: now, then today's and tomorrow's low and high as bars on the same 5 to 45° scale. Outside humidity shows beside the temperature only when it is outside `humidity_range`, as Humid (blue) or Dry (orange). Tap the weather for the Weather page, or anywhere else on the picture for Energy.
 
-**Inside** shows each room's temperature on its floor's plan. A room's `plan` is either a box (left, top, width and height, in % of the `view`) or, for a room that isn't a rectangle, a list of its corners, each `[x, y]` in % of the `view`. `view` is the part of the picture to show (left, top, width and height, in % of the picture; the whole picture if left out). Rooms without a `plan`, or a floor without a picture, show as a plain list. A room's temperature comes from its own `temperature` sensor only: a room without one, or with one reading 0, shows no temperature and no outline. Each room's outline says how it sits against the `comfort` band (20 to 24 degrees unless set): a thin, faint green inside it (on target), then orange above it and blue below it, a little darker and thicker the further out, strongest from 4 degrees out. A room with any of its `lights` on is marked. Tap a room for the Air con page, hold it for the temperature history.
+**Inside** shows each room's temperature on its floor's plan. A room's `plan` is either a box (left, top, width and height, in % of the `view`) or, for a room that isn't a rectangle, a list of its corners, each `[x, y]` in % of the `view`. `view` is the part of the picture to show (left, top, width and height, in % of the picture; the whole picture if left out). Rooms without a `plan`, or a floor without a picture, show as a plain list. A room's temperature comes from its own `temperature` sensor only: a room without one, or with one reading 0, shows no temperature and no outline. Each room's outline says how it sits against the `comfort` band (20 to 24 degrees unless set): a thin, faint green inside it (on target), then orange above it and blue below it, a little darker and thicker the further out, strongest from 4 degrees out. A room with any of its `lights` on is marked. A room with a `humidity` sensor shows Humid or Dry under its temperature when the humidity is outside `humidity_range`. Tap a room for the Air con page, hold it for the temperature history.
 
 **Notices** sit at the top of the calendar card while their entity is on. Tap once and it asks to clear it, tap again to turn the entity off, and Undo turns it back on for 10 seconds. **People** sit under the notices, with their picture from the person entity and where they are (Home, a zone name, or Out). Tap a person for their details.
 
@@ -181,7 +183,16 @@ Works with no settings of its own: it uses the Home `aircon`, `rooms`, `plans` a
       - { name: Upstairs, entity: cover.example_upstairs }
       - { name: Garage, entity: cover.example_garage, floor: down }   # floor: only if it can't be told from the group's dampers
 ```
-Rooms take three more settings for this page: `smart_name`, when the automatic control calls the room something else, `smart: false`, for a room it never touches, and `tile: wide`, `tile: left` or `tile: right`, for a room tile that takes a whole row or sits in that column.
+Rooms take four more settings for this page: `smart_name`, when the automatic control calls the room something else, `smart: false`, for a room it never touches, `tile: wide`, `tile: left` or `tile: right`, for a room tile that takes a whole row or sits in that column, and `fan`, for a ceiling fan:
+```yaml
+      fan:
+        speed: input_number.example_fan_speed     # the fan's speed, 0 to 6
+        room: master                              # sent to script.smart_ac_set_fan as its room
+        manual: input_boolean.example_fan_manual  # optional: turned on when you set the fan here, so Smart AC leaves it alone
+        power: input_boolean.example_fan          # optional: when the fan has its own on/off
+        max: 6                                    # optional
+        set: { action: script.example_fan }       # optional: your own script instead; it gets the speed as `speed`
+```
 
 **Air con** has the target with − and +, the mode and fan buttons, the off timer and the Smart AC box. Any change here pauses Smart AC first, as on Home. The box has a switch that turns Smart AC off or back on altogether (its `enabled` entity) and a ? button for Smart AC thinking, and says what Smart AC would do and why, with Pause or Hand back now.
 
@@ -189,7 +200,7 @@ Rooms take three more settings for this page: `smart_name`, when the automatic c
 
 **Downstairs** and **Upstairs** each have their own card beside the Air con card, with the floor's plan, its room tiles and its groups. Both plans are the same height. Rooms whose zone is off are dashed on the plan (rooms with no sensor have no outline); tap a room to find its tile. Tiles sit two to a row, left to right as the rooms sit on the plan, unless a room's `tile` says otherwise. A group sits on the floor most of its dampers are on.
 
-**Room tiles**, one per room with a zone or damper, show its temperature (tap for history; blank with no sensor) and a bar for its damper (drag or tap, in 5% steps; sent when you let go). The bar also turns the room on and off: 0% turns its zone off, anything above turns it back on. Changing a damper never pauses Smart AC; a room it has handed to you says "Yours until".
+**Room tiles**, one per room with a zone or damper, show its temperature (tap for history; blank with no sensor) and a bar for its damper (drag or tap, in 5% steps; sent when you let go). The bar also turns the room on and off: 0% turns its zone off, anything above turns it back on. A room with a `fan` has a second, green bar for the fan (Fan off, Fan 1 to Fan 6); it says "Fan set by you" while the `manual` flag is on. Changing a damper never pauses Smart AC; a room it has handed to you says "Yours until".
 
 ### Cameras
 Every camera plays live at once, each at its own shape and never cropped: the page reads each camera's shape from its picture and lays them out in rows that fill the space. Tap a camera for full screen (‹ and › step through, Close goes back); the other cameras stop while it is open.
@@ -224,7 +235,7 @@ Each camera's video is the WebRTC Camera card when Home Assistant has it, otherw
 The side button shows the camera and time of the latest movement today (or Quiet) unless the page has a `status` of its own, such as `{ type: alarm, entity: alarm_control_panel.example }`.
 
 ### Energy
-Uses the power sensors, pictures and weather from the Home settings. **Play day** replays the day from Home Assistant's 5-minute statistics, so the Home power sensors and battery level need a state class. On the house picture the dots move at a speed set by the power on each line (faster for more kW), the lines meet in the middle of the garage door (solar from above, house to the left, battery to the right through the inverter, grid down and under the driveway to the street), and the battery stands on the ground under the inverter. Its five white sections each stand for 20% and take on a soft wash as it charges (green from 50%, amber from 20%, red below), with the light strip in the same colour. Tap the battery for its history. Everything below is optional.
+Uses the power sensors, pictures and weather from the Home settings. **Play day** replays the day from Home Assistant's 5-minute statistics, so the Home power sensors and battery level need a state class. On the house picture the dots move at a speed set by the power on each line (faster for more kW), the lines meet in the middle of the garage door (solar from above, house to the left, battery to the right through the inverter, grid down and under the driveway to the street), and the battery stands on the ground under the inverter. Its five white sections each stand for 20% and take on a soft wash as it charges (green from 50%, amber from 20%, red below), with the light strip in the same colour. Tap the battery for its history. Under each label on the house picture is today's total so far, small: solar (`solar_today`), house (`today.house`), grid in and out (`today.bought`, `today.sold`) and battery in and out (`charged_today`, `discharged_today`); they hide while **Play day** runs. Everything below is optional.
 ```yaml
   energy:
     status: { type: power, entity: sensor.a, battery: sensor.g }
@@ -236,6 +247,10 @@ Uses the power sensors, pictures and weather from the Home settings. **Play day*
     standby_kw: 0.1                       # what the inverter itself uses
     charged_today: sensor.example_in
     discharged_today: sensor.example_out
+    today:                                # optional: more of today's totals, shown small under the house picture's labels
+      house: sensor.example_house_today
+      bought: sensor.example_grid_import_today
+      sold: sensor.example_grid_export_today
     margin: sensor.example_margin         # used only without the advice sensor's margin_kwh
     health: sensor.example_health
     prices: { now: sensor.general_price, forecast: sensor.general_forecast, feed_in: sensor.feed_in_forecast, retailer: Example, buy: 45, sell: 1 }   # Amber sensors; rates in cents
@@ -308,13 +323,13 @@ Now playing and Up next on the left; Play on and the library on the right. Music
 
 **Echos:** every bar and Echo is a button and only one is lit. The page wakes Spotify on that Echo or group (`select_source`), then plays by Spotify's ID. While playing, picking another Echo moves the music with no gap. Spotify can only play on one Echo or a group saved in the Alexa app, so save any other mix as a group there and add it here. Playlists that only exist in Music Assistant can't play on the Echos.
 
-**Library:** your Music Assistant playlists (recently played and all), and search across songs, artists, albums and playlists. Shuffle applies when a playlist starts.
+**Library:** your Music Assistant playlists (recently played and all), and search across songs, artists, albums and playlists. Shuffle applies when a playlist starts. A playlist that can't play on the Echos says **Not on Echos** on its cover, and fades while the Echos are picked: it has to be a Spotify playlist in Music Assistant, or have the same name as one of your Spotify playlists.
 
 **Up next:** on Music Assistant, the next song, then the playlist's songs in order; on the Echos, the playlist's songs in order, as Spotify doesn't share its queue. The corner button on Now playing opens full screen.
 
 ### Phone
 
-On a screen narrower than 700 pixels the card shows the phone layout: one column of short cards that open with a tap, and Home, Air con, Cameras, Energy and More along the bottom. It uses the same settings as the tablet; nothing needs adding. To pick the layout on one device, hold the Auto/Light/Dark button and press **Layout** (Auto, Phone or Tablet).
+On a screen narrower than 700 pixels the card shows the phone layout: one column of short cards that open with a tap, and Home, Air con, Cameras, Energy and More along the bottom. It uses the same settings as the tablet; nothing needs adding. On Energy, lines run from Solar and Battery down to Home and Grid, with dots that move slowly in the direction the power goes. The House tile shows today's use (`energy: today: house`) while the air con is off, and Home's weather card shows Humid or Dry as on the tablet. To pick the layout on one device, hold the Auto/Light/Dark button and press **Layout** (Auto, Phone or Tablet).
 
 The chip at the top says **Home** or **Away**. Away means Home Assistant was opened through Nabu Casa, or through any address that isn't on the home network (a `.local` name, a private IP address, or a name with no dot counts as home). When away, Home starts with the alarm (if `cameras: alarm:` is set) and a list of cameras; Music is left off Home and can't be opened; camera pictures refresh every 30 seconds and one camera plays live at a time. In the Home Assistant app, set your home Wi-Fi name and internal URL so it uses the home address when you're home.
 

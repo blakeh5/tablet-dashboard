@@ -44,11 +44,12 @@ function roomTemperature(hass, room) {
 
 function planRoom(app, room, options) {
   const temp = h('span', { class: 'plan-temp' });
+  const humid = h('span', { class: 'plan-humid' });
   const edge = svg('polygon', { class: 'plan-edge', 'vector-effect': 'non-scaling-stroke' });
   // On Home a room opens the Air con page; the Air con page gives its own `tap`.
   const el = h('button', { class: 'plan-room', type: 'button', 'aria-label': room.name, onclick: () => (options.tap ? options.tap(room) : app.open(options.open || 'aircon')) },
     svg('svg', { class: 'plan-outline', viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, edge),
-    h('span', { class: 'plan-name' }, room.name), temp);
+    h('span', { class: 'plan-name' }, room.name), temp, humid);
   const shape = options.placed ? roomShape(room.plan) : null;
   if (shape) {
     // The button covers the room's bounds and is cut to its shape, so the outline sits just inside the walls.
@@ -74,6 +75,9 @@ function planRoom(app, room, options) {
       // A room with no temperature sensor at all has no outline.
       const off = Boolean(room.temperature && options.isOff?.(room));
       setText(temp, t == null ? '' : `${t.toFixed(1)}°`);
+      const wet = humidNote(room.humidity ? numberOf(hass, room.humidity) : null, app.config.humidity_range);
+      setText(humid, wet?.text || '');
+      setAttr(humid, 'data-tone', wet?.tone || '');
       // Twice the width, since the outer half of the line is cut off at the room's edge.
       setAttr(edge, 'style', look ? `stroke:${look.colour};stroke-opacity:${look.alpha.toFixed(2)};stroke-width:${look.width * 2}px` : off ? 'stroke:#8a98a8;stroke-opacity:.85;stroke-width:4px' : 'stroke:none');
       setAttr(el, 'data-off', off);

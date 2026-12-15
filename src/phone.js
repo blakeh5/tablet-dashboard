@@ -364,12 +364,13 @@ function phoneHome(app, page, settings) {
         const next = days.find((d) => d.away === 1)?.f;
         const looks = wx.ids.chips.map((c) => [c, chipLook(hass, c)]).filter(([, look]) => look);
         const uvLook = looks.find(([c]) => c.kind === 'uv');
-        const key = JSON.stringify([st?.state, st?.attributes.temperature, night, r && [r.top.at, r.top.t, r.low.at, r.low.t], next, looks.map(([, l]) => l)]);
+        const wet = humidNote(outsideHumidity(hass, app.config.pages?.home || {}), app.config.humidity_range);
+        const key = JSON.stringify([wet, st?.state, st?.attributes.temperature, night, r && [r.top.at, r.top.t, r.low.at, r.low.t], next, looks.map(([, l]) => l)]);
         if (key === drawn) return;
         drawn = key;
         pic.replaceChildren(wxIcon(st?.state, 34, night));
         setText(deg, phTemp(st?.attributes.temperature));
-        setText(words, problem(hass, wx.ids.nowId) || wxWords(st?.state, night));
+        words.replaceChildren(problem(hass, wx.ids.nowId) || wxWords(st?.state, night), ...(wet ? [h('span', { class: 'wx-humid', 'data-tone': wet.tone }, wet.text)] : []));
         if (uvLook) paintPill(uv, uvLook[1].text.replace(/^UV (\d+).*/, 'UV $1'), 'own', uvLook[1].colour); else uv.hidden = true;
         range.replaceChildren(...(r ? [
           h('span', {}, 'Top ', h('b', { class: r.top.t >= wx.ids.hot ? 'ph-hot' : '' }, phTemp(r.top.t)), ' ', h('span', { class: 'mute' }, phWhen(r.top.at))),
@@ -627,6 +628,12 @@ function phoneCameras(app, page, settings) {
 
 // ---- Energy
 
+// The lines between the Energy tiles: their height, one moving dot every so many pixels, and how fast
+// the dots go. The lines are short, so the dots go far slower than on the tablet's house picture.
+const PH_FLOW_H = 72;
+const PH_DOT_GAP = 20;
+const PH_PX_PER_KW = 6;
+
 function phoneEnergy(app, page, settings) {
   const home = app.config.pages.home || {};
   const source = home.energy;
@@ -690,6 +697,29 @@ function phoneEnergy(app, page, settings) {
   const battery = tile('Battery', source.battery);
   const house = tile('House', source.load);
   const grid = tile('Grid', () => ((kilowatts(app.hass, source.sell) ?? 0) > 0.05 ? source.sell : source.buy));
+  // Lines between them, as on the tablet's house picture: solar runs into the middle, then out to the house, battery and grid.
+  const spokes = LINES.map((line) => {
+    const [x, y] = { solar: ['30%', 0], battery: ['70%', 0], house: ['30%', PH_FLOW_H], grid: ['70%', PH_FLOW_H] }[line.id];
+    const ends = line.id === 'solar' ? { x1: x, y1: y, x2: '50%', y2: PH_FLOW_H / 2 } : { x1: '50%', y1: PH_FLOW_H / 2, x2: x, y2: y };
+    return { id: line.id, base: svg('line', { ...ends, class: 'ph-wire' }), flow: svg('line', { ...ends, class: 'flow ph-flow', stroke: line.colour }), seconds: 0 };
+  });
+  const flowLines = svg('svg', { class: 'ph-lines', 'aria-hidden': 'true' }, ...spokes.flatMap((s) => [s.base, s.flow]), svg('circle', { cx: '50%', cy: PH_FLOW_H / 2, r: 7, class: 'ph-hub' }));
+  function drawFlows() {
+    const now = energyNow(app.hass, source);
+    for (const s of spokes) {
+      const kw = now[s.id];
+      const moving = kw != null && Math.abs(kw) >= 0.05;
+      setStyle(s.base, 'opacity', moving ? 0.85 : 0.3);
+      setAttr(s.flow, 'data-on', moving);
+      if (!moving) { s.seconds = 0; continue; }
+      const seconds = PH_DOT_GAP / Math.max(3, Math.min(40, Math.abs(kw) * PH_PX_PER_KW));
+      if (!s.seconds || Math.abs(seconds / s.seconds - 1) > 0.1) {
+        s.seconds = seconds;
+        setStyle(s.flow, 'animationDuration', `${seconds.toFixed(3)}s`);
+      }
+      setStyle(s.flow, 'animationDirection', kw < 0 ? 'reverse' : 'normal');
+    }
+  }
   const fill = (t, pct, tone) => {
     const p = Math.max(0, Math.min(100, pct || 0)).toFixed(1);
     setStyle(t.el, 'background', tone ? `linear-gradient(90deg,var(--ph-fill-${tone}) ${p}%,var(--card) ${p}%)` : '');
@@ -808,7 +838,8 @@ function phoneEnergy(app, page, settings) {
     const acId = home.aircon?.entity;
     const acOn = acId && !problem(hass, acId) && hass.states[acId].state !== 'off';
     setText(house.value, load == null ? problem(hass, source.load) || '–' : kw(load));
-    setText(house.small, acOn ? `Air con ${(AIR_DOING[hass.states[acId].state] || 'on').toLowerCase()}` : '');
+    const used = numberOf(hass, settings.today?.house);
+    setText(house.small, acOn ? `Air con ${(AIR_DOING[hass.states[acId].state] || 'on').toLowerCase()}` : used == null ? '' : `${kwh(round1(used))} today`);
     fill(house, (load ?? 0) / PH_HOUSE_FULL * 100, 'good');
     const buy = kilowatts(hass, source.buy) ?? 0;
     const sell = kilowatts(hass, source.sell) ?? 0;
@@ -817,13 +848,14 @@ function phoneEnergy(app, page, settings) {
     setText(grid.value, kw(selling ? sell : buying ? buy : 0));
     setText(grid.small, selling ? 'Selling to the grid' : buying ? 'Buying from the grid' : 'Not buying or selling');
     fill(grid, (selling ? sell : buy) / PH_HOUSE_FULL * 100, selling ? 'good' : buying ? 'low' : '');
+    drawFlows();
     drawChart();
     drawForecast();
   }
 
   return {
     el: h('section', { class: 'page ph-page ph-energy-page', 'aria-label': page.name },
-      adviceCard, h('div', { class: 'ph-g2' }, solar.el, battery.el, house.el, grid.el), chartCard, fcFold.el),
+      adviceCard, h('div', { class: 'ph-flowgrid' }, h('div', { class: 'ph-g2' }, solar.el, battery.el), flowLines, h('div', { class: 'ph-g2' }, house.el, grid.el)), chartCard, fcFold.el),
     update,
     show() { history.start(); },
     hide() { history.stop(); },

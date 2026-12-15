@@ -35,16 +35,17 @@ function airPending(changed) {
 }
 
 // A bar to drag or tap for an airflow percentage, in steps of 5. It is sent when the finger lifts.
-function airBar(app, label, { read, send, enabled }) {
+// A drag bar from 0 to `max` in steps of `step`: a damper's airflow in %, or a ceiling fan's speed.
+function airBar(app, label, { read, send, enabled, max = 100, step = 5, show = (v) => `${v}%`, off = 'Off', what = 'airflow' }) {
   const fill = h('i', {});
   const text = h('span', {});
-  const el = h('div', { class: 'air-bar', role: 'slider', tabindex: '0', 'aria-label': `${label} airflow`, 'aria-valuemin': '0', 'aria-valuemax': '100' }, fill, text);
+  const el = h('div', { class: 'air-bar', role: 'slider', tabindex: '0', 'aria-label': `${label} ${what}`, 'aria-valuemin': '0', 'aria-valuemax': String(max) }, fill, text);
   let wanted = null;
   let timer = 0;
   let dragging = false;
   const at = (e) => {
     const box = el.getBoundingClientRect();
-    return Math.max(0, Math.min(100, Math.round(((e.clientX - box.left) / box.width) * 20) * 5));
+    return Math.max(0, Math.min(max, Math.round(((e.clientX - box.left) / box.width) * (max / step)) * step));
   };
   const hold = () => { clearTimeout(timer); timer = setTimeout(() => { wanted = null; update(); }, AIR_WAIT); };
   const go = () => { const v = wanted; hold(); send(v); update(); };
@@ -61,22 +62,58 @@ function airBar(app, label, { read, send, enabled }) {
   el.addEventListener('pointerup', () => { if (dragging) { dragging = false; go(); } });
   el.addEventListener('pointercancel', () => { dragging = false; wanted = null; update(); });
   el.addEventListener('keydown', (e) => {
-    const by = { ArrowRight: 5, ArrowUp: 5, ArrowLeft: -5, ArrowDown: -5 }[e.key];
+    const by = { ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step }[e.key];
     if (!by || !enabled()) return;
     e.preventDefault();
-    wanted = Math.max(0, Math.min(100, (wanted ?? read() ?? 0) + by));
+    wanted = Math.max(0, Math.min(max, (wanted ?? read() ?? 0) + by));
     clearTimeout(timer);
     timer = setTimeout(go, 900);
     update();
   });
   function update(word) {
     const value = wanted ?? read();
-    setStyle(fill, 'width', `${value ?? 0}%`);
-    setText(text, value === 0 ? 'Off' : (wanted == null && word) || (value == null ? '–' : `${value}%`));
+    setStyle(fill, 'width', `${((value ?? 0) / max) * 100}%`);
+    setText(text, value === 0 ? off : (wanted == null && word) || (value == null ? '–' : show(value)));
     setAttr(el, 'aria-valuenow', value ?? 0);
     setAttr(el, 'aria-disabled', !enabled());
   }
   return { el, update, busy: () => wanted != null };
+}
+
+// A room's ceiling fan as a bar from off to 6. It goes through Smart AC's own fan script (which turns a
+// fan on, sets its direction and its speed), then marks the fan as set by hand, so Smart AC leaves it alone
+// until it hands the fans back in the morning.
+//   fan: { speed: input_number.x, room: master, manual: input_boolean.y, power: input_boolean.z }
+function fanBar(app, room) {
+  const f = room.fan;
+  const most = f.max ?? 6;
+  const read = () => {
+    const { hass } = app;
+    if (f.power && hass.states[f.power]?.state === 'off') return 0;
+    const n = numberOf(hass, f.speed);
+    return n == null ? null : Math.round(n);
+  };
+  const bar = airBar(app, `${room.name} fan`, {
+    read, max: most, step: 1, show: (v) => `Fan ${v}`, off: 'Fan off', what: 'speed',
+    enabled: () => app.connected && !problem(app.hass, f.speed),
+    send: (speed) => {
+      const steps = f.set ? asList(f.set).map((s) => ({ ...s, data: { ...(s.data || {}), speed } }))
+        : [{ action: 'script.smart_ac_set_fan', data: { room: f.room, speed } }];
+      if (f.manual) steps.push({ action: 'input_boolean.turn_on', target: { entity_id: f.manual } });
+      runFor(app, `${room.name} fan`, steps);
+    },
+  });
+  bar.el.classList.add('air-fan');
+  return { el: bar.el, update: () => bar.update(), byHand: () => Boolean(f.manual) && app.hass.states[f.manual]?.state === 'on' };
+}
+
+// Humidity worth a mention: outside the comfortable range, [low, high] in %, 30 to 60 unless set.
+function humidNote(n, range) {
+  if (n == null || !Number.isFinite(Number(n)) || n <= 0) return null;
+  const [low, high] = Array.isArray(range) ? range : [30, 60];
+  if (n > high) return { text: `Humid ${Math.round(n)}%`, tone: 'wet' };
+  if (n < low) return { text: `Dry ${Math.round(n)}%`, tone: 'dry' };
+  return null;
 }
 
 function airconPage(app, page, settings) {
@@ -216,7 +253,8 @@ function airconPage(app, page, settings) {
         runFor(app, room.name, steps);
       },
     });
-    const el = h('div', { class: 'air-room' }, h('div', { class: 'air-room-top' }, h('b', {}, room.name), temp), bar.el, h('div', { class: 'air-room-foot' }, note));
+    const fan = room.fan ? fanBar(app, room) : null;
+    const el = h('div', { class: 'air-room' }, h('div', { class: 'air-room-top' }, h('b', {}, room.name), temp), bar.el, fan?.el, h('div', { class: 'air-room-foot' }, note));
     function update() {
       const { hass } = app;
       const t = roomTemperature(hass, room);
@@ -238,6 +276,10 @@ function airconPage(app, page, settings) {
           const held = asList(hass.states[smart.control]?.attributes.damper_holds).find((x) => String(x?.zone).toLowerCase() === name);
           if (held) words = `Yours until ${airClock(held.until)}`;
         }
+      }
+      if (fan) {
+        fan.update();
+        if (!words && fan.byHand()) words = 'Fan set by you';
       }
       setText(note, words);
     }

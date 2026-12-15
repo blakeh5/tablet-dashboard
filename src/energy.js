@@ -150,7 +150,9 @@ function energyPage(app, page, settings) {
   }
 
   // ---- House
-  const scene = createScene(app, { ...home, front_lights: null });
+  // Today's totals under the labels on the picture: solar from solar_today unless set, battery from charged_today and discharged_today.
+  const totals = { solar: settings.solar_today, charged: settings.charged_today, discharged: settings.discharged_today, ...(settings.today || {}) };
+  const scene = createScene(app, { ...home, front_lights: null, today: Object.values(totals).some(Boolean) ? totals : null });
   const when = h('div', { class: 'en-when' });
   const title = h('div', { class: 'scene-title' }, h('h1', {}, page.name), when);
 

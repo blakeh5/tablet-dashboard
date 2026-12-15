@@ -64,6 +64,13 @@ function openWeather(app, settings) {
   else app.openHistory(settings.weather, 'info');
 }
 
+// Outside humidity: the Home `humidity` sensor if set, else the weather entity's own.
+function outsideHumidity(hass, settings) {
+  if (settings.humidity) return numberOf(hass, settings.humidity);
+  const n = Number(hass.states[settings.weather]?.attributes.humidity);
+  return Number.isFinite(n) ? n : null;
+}
+
 function housePanel(app, settings, ...extra) {
   const scene = createScene(app, settings);
   const ground = h('div', { class: 'ground' });
@@ -97,7 +104,9 @@ function housePanel(app, settings, ...extra) {
     setStyle(ground, 'background', mixColour('#8c9a43', '#1b2618', look.n * 0.85));
     const degreesNow = app.hass.states[settings.weather]?.attributes.temperature;
     const words = look.night && look.condition === 'sunny' ? 'clear' : WEATHER[look.condition]?.[1] || '';
-    now.replaceChildren(h('b', {}, degreesNow == null ? '–' : `${Math.round(degreesNow)}°`), ` ${words}`);
+    // Outside humidity only when it is outside the comfortable range.
+    const wet = humidNote(outsideHumidity(app.hass, settings), app.config.humidity_range);
+    now.replaceChildren(h('b', {}, degreesNow == null ? '–' : `${Math.round(degreesNow)}°`), ` ${words}`, wet ? h('span', { class: 'wx-humid', 'data-tone': wet.tone }, wet.text) : '');
     const list = weatherDays(forecast, time);
     const key = JSON.stringify(list);
     if (key !== drawnDays) {
@@ -341,16 +350,8 @@ function musicCard(app, settings) {
     update();
   }, playIcon);
   const next = pushButton({ class: 'round disc', 'aria-label': 'Next' }, () => call(current(), 'media_next_track'), solidIcon(NEXT));
-  // Each speaker keeps its own waiting volume, in case the music moves before it is sent.
-  const volumes = new Map(s.players.map((p) => [p.entity, createStepper({
-    read: () => { const v = app.hass.states[p.entity]?.attributes.volume_level; return v == null ? null : Math.round(v * 100); },
-    limits: () => [0, 100], send: (value) => call(p, 'volume_set', { volume_level: value / 100 }), changed: () => update(), wait: 500,
-  })]));
-  const volume = () => volumes.get(current()?.entity);
-  const quieter = pushButton({ class: 'round', 'aria-label': 'Quieter' }, () => volume().press(-5), '−');
-  const louder = pushButton({ class: 'round', 'aria-label': 'Louder' }, () => volume().press(5), '+');
   const card = linkCard(app, 'music', 'Music', 'music');
-  card.el.append(h('span', { class: 'art' }, icon(PAGES.find((p) => p.id === 'music').icon, 36), picture), h('div', { class: 'music-text' }, card.head, line, where), play, next, quieter, louder);
+  card.el.append(h('span', { class: 'art' }, icon(PAGES.find((p) => p.id === 'music').icon, 36), picture), h('div', { class: 'music-text' }, card.head, line, where), play, next);
 
   function update() {
     const { hass } = app;
@@ -361,11 +362,10 @@ function musicCard(app, settings) {
     const state = hass.states[now.entity];
     const playing = ['playing', 'buffering'].includes(state.state);
     // Look again when the time to stay runs out, as nothing else may change.
-    if (!playing) timer = setTimeout(update, Math.max(...[paused, last].map((held) => (held?.until ?? 0) - Date.now()), 0) + 50);
+    if (!playing) timer = setTimeout(() => app.update(), Math.max(...[paused, last].map((held) => (held?.until ?? 0) - Date.now()), 0) + 50);
     const title = state && [state.attributes.media_title, state.attributes.media_artist].filter(Boolean).join(', ');
     setText(line, busy ? 'Sending' : title || (playing ? 'Playing' : 'Paused'));
-    const level = volume().value();
-    setText(where, `${now.name}${level == null ? '' : `, volume ${level}`}${state.state === 'paused' ? ', paused' : ''}`);
+    setText(where, `${now.name}${state.state === 'paused' ? ', paused' : ''}`);
     const art = state?.attributes.entity_picture;
     const url = art ? hass.hassUrl(art) : '';
     if (picture.dataset.url !== url) {
@@ -377,7 +377,6 @@ function musicCard(app, settings) {
     setAttr(playIcon.firstChild, 'd', playing ? PAUSE : PLAY);
     setAttr(play, 'aria-disabled', busy || !app.connected);
     setAttr(next, 'aria-disabled', !app.connected || !playing);
-    for (const b of [quieter, louder]) setAttr(b, 'aria-disabled', !app.connected || level == null);
   }
   card.el.hidden = true;
   return { el: card.el, update, hide() { clearTimeout(timer); } };
@@ -578,7 +577,7 @@ function doorCard(app, settings) {
 // Home is the summary of the whole house; each part opens its own page for more.
 function homePage(app, page, settings) {
   const music = musicCard(app, settings);
-  const house = housePanel(app, settings, music.el);
+  const house = housePanel(app, settings);
   const inside = insideCard(app, settings);
   const aircon = airconCard(app, settings);
   const lights = lightsCard(app, settings);
@@ -588,11 +587,16 @@ function homePage(app, page, settings) {
   const door = doorCard(app, settings);
   // Notices and people come first, so the calendar can then see how much room is left for events.
   const parts = [house, music, inside, aircon, lights, notices, people, calendar, door];
+  // While music plays, a small card slides up under the calendar, which shows fewer events to make room.
+  // A tap anywhere on it but Pause and Next opens the Music page.
+  const el = h('section', { class: 'home', 'aria-label': page.name },
+    h('div', { class: 'column' }, door.el, calendar.el, music.el),
+    h('div', { class: 'column' }, house.el, inside.el, h('div', { class: 'halves' }, aircon.el, lights.el)));
   return {
-    el: h('section', { class: 'home', 'aria-label': page.name },
-      h('div', { class: 'column' }, door.el, calendar.el),
-      h('div', { class: 'column' }, house.el, inside.el, h('div', { class: 'halves' }, aircon.el, lights.el))),
-    update() { for (const p of parts) p.update(); },
+    el,
+    update() {
+      for (const p of parts) p.update();
+    },
     show() { for (const p of parts) p.show?.(); },
     hide() { for (const p of parts) p.hide?.(); },
   };
