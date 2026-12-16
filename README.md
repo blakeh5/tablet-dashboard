@@ -25,7 +25,7 @@ type: custom:tablet-dashboard
 theme: auto          # auto, light or dark. Auto is dark after sunset
 idle_minutes: 5      # return to Home after this long without a touch; 0 = never
 sun: sun.sun
-people: { Alex: "#a9ceff", Sam: "#ffb3e3" }   # names used before a colon in calendar events
+people: { Alex: "#a9ceff", Sam: "#ffb3e3" }   # names that start a calendar event: "Alex: x", "Alex/Sam - x" (both lose the names) or "Alex x" (kept whole)
 humidity_range: [30, 60]   # humidity outside this shows as Humid or Dry (these are the defaults)
 pages:
   home:

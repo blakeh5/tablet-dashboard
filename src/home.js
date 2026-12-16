@@ -385,6 +385,7 @@ function musicCard(app, settings) {
 // ---- Calendar
 
 // "Alex/Sam: Dinner" belongs to Alex and Sam. Anything else before a colon is part of the title.
+// Without a colon, names at the very start still count (see below).
 function splitEvent(summary, people) {
   const names = Object.keys(people);
   const m = /^([^:]+):\s*(.+)$/s.exec(summary || '');
@@ -396,6 +397,20 @@ function splitEvent(summary, people) {
       const again = who.length === 1 && m[2].toLowerCase().startsWith(`${who[0].toLowerCase()} `) && !/^\S+\s+(and|&|\+)\s/i.test(m[2]);
       const what = again ? m[2].slice(who[0].length + 1).trim() : m[2];
       return { who: [...new Set(who)], what: what.charAt(0).toUpperCase() + what.slice(1) };
+    }
+  }
+  // Titles that start with names but no colon: "Grace - Team reveal" and "Grace/Paige – Training" lose the
+  // names and the dash; "Paige voltage meet the team" keeps its whole title. Only the people's own names count.
+  if (names.length && summary) {
+    const name = names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+    const lead = new RegExp(`^((?:${name})(?:\\s*(?:[/,&+]|\\band\\b)\\s*(?:${name}))*)(?:\\s*[-–—]\\s*|\\s+)(\\S.*)$`, 'is').exec(summary.trim());
+    if (lead) {
+      const who = lead[1].split(/\s*(?:[/,&+]|\band\b)\s*/i).map((part) => names.find((n) => n.toLowerCase() === part.toLowerCase()));
+      if (who.every(Boolean)) {
+        const dashed = /^\s*[-–—]/.test(summary.trim().slice(lead[1].length));
+        const what = dashed ? lead[2] : summary.trim();
+        return { who: [...new Set(who)], what: what.charAt(0).toUpperCase() + what.slice(1) };
+      }
     }
   }
   return { who: [], what: summary || 'Untitled' };
