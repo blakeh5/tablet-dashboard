@@ -161,7 +161,7 @@ The page works with no extra settings: it uses the calendar from its `status`, t
 ```
 **Timeline** shows the next 36 hours with a column per person, whether each is free, and a line at the time now. Hours from 11 pm to 6 am are squeezed. Free and busy come from timed events only.
 
-Events with no name, and holidays, go in an "Other" row. Tap a day or an event to read it in full. Month shows four weeks from this Monday.
+Events with no name, and holidays, show as a small chip under the day heading ("1 other"); tap it to list them. **Later** (the next events after this week) is a tab on the right, folded away until tapped. Text on a person's colour turns white when the colour is dark. Tap a day or an event to read it in full. Month shows four weeks from this Monday.
 
 ### Air con
 Works with no settings of its own: it uses the Home `aircon`, `rooms`, `plans` and `comfort`, and the Home `weather` for the outside temperature. Tap a room on Home, or the side button, to open it. Everything below is optional, and replaces the Home setting of the same name.

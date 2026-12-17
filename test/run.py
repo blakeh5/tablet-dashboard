@@ -268,12 +268,22 @@ with sync_playwright() as p:
     assert cal.locator("h1").inner_text() == "March" and week.locator(".cal-day").count() == 7
     has(week.locator(".cal-day").first, "Today"); has(week.locator(".cal-day").nth(2), "40°")
     lanes = [x.replace("\n", " ") for x in week.locator(".cal-lane").all_inner_texts()]
-    assert lanes == ["Alex Home", "Sam Gran House", "Jo", "Other"], lanes
+    assert lanes == ["Alex Home", "Sam Gran House", "Jo"], lanes
     spot = lambda text: week.locator(".cal-block", has_text=text).evaluate_all("els => els.map((e) => [e.style.gridColumnStart, e.style.gridRowStart, e.style.gridRowEnd])")
-    assert spot("Team placements") == [["2", "3", "span 2"]], spot("Team placements")
-    assert [s_[1] for s_ in spot("Not next")] == ["2", "4"] and spot("Weekend away")[0][2] == "span 3", (spot("Not next"), spot("Weekend away"))
-    assert len(spot("Weekend away")) == 4 and spot("Bins out")[0][1] == "5" and not spot("Show Day") and spot("Our Day")[0][1] == "5"
-    has(week.locator(".cal-block.tight").first, "Three"); has(week, "5:30 to 7:30 pm"); has(page.locator(".cal-later"), "Reveal")
+    assert spot("Team placements") == [["2", "4", "span 2"]], spot("Team placements")
+    assert [s_[1] for s_ in spot("Not next")] == ["3", "5"] and spot("Weekend away")[0][2] == "span 3", (spot("Not next"), spot("Weekend away"))
+    assert len(spot("Weekend away")) == 4 and not spot("Bins out") and not spot("Show Day") and not spot("Our Day")
+    # Events with no name: a chip under the day heading, closed until tapped
+    assert week.locator(".cal-other").count() == 2 and week.locator(".cal-pop").count() == 0 and "1 other" in week.locator(".cal-other").first.inner_text()
+    week.locator(".cal-other").first.click(); has(week.locator(".cal-pop"), "Bins out"); page.screenshot(path=OUT / "calendar-other.png")
+    week.locator(".cal-other").first.click(); assert week.locator(".cal-pop").count() == 0
+    has(week.locator(".cal-block.tight").first, "Three"); has(week, "5:30 to 7:30 pm")
+    # Later is a tab on the right, folded away until tapped
+    body = cal.locator(".cal-body"); assert body.get_attribute("data-open") == "false" and page.locator(".cal-laterbox").is_hidden()
+    cal.locator(".cal-fold").click(); page.clock.run_for(500); page.wait_for_timeout(500); assert body.get_attribute("data-open") == "true" and page.locator(".cal-laterbox").bounding_box()["width"] > 250 and page.locator(".cal-laterbox").is_visible()
+    has(page.locator(".cal-later"), "Reveal"); page.screenshot(path=OUT / "calendar-later.png")
+    assert not page.evaluate(fit_later := "[...document.querySelector('tablet-dashboard-screen').shadowRoot.querySelectorAll('.cal-week, .cal-day, .cal-lane, .cal-block')].filter(e => e.getClientRects().length && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1)).map(e => e.className + ': ' + e.innerText)"), page.evaluate(fit_later)
+    cal.locator(".cal-fold").click(); page.clock.run_for(500); page.wait_for_timeout(500); assert body.get_attribute("data-open") == "false"
     week.locator(".cal-lane", has_text="Alex").click(); assert opened() == past("person.a")
     assert week.locator("button.cal-lane").count() == 2
     fit = "[...document.querySelector('tablet-dashboard-screen').shadowRoot.querySelectorAll('.cal-week, .cal-day, .cal-lane, .cal-block, .cal-cell, .cal-month, .cal-later')].filter(e => e.getClientRects().length && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1)).map(e => e.className + ': ' + e.innerText)"

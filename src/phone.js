@@ -424,6 +424,7 @@ function phoneHome(app, page, settings) {
       pic.addEventListener('error', () => { pic.hidden = true; });
       const face = h('i', {}, name.charAt(0), pic);
       face.style.background = people[name] || NOBODY_BG;
+      face.style.color = people[name] ? inkOn(people[name]) : '#162231';
       const place = h('span', {});
       const el = h('button', { type: 'button', onclick: () => app.openHistory(id, 'info') }, face, h('b', {}, name), place);
       return { el, id, pic, place };
