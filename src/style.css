@@ -390,7 +390,7 @@ button.en-bar,button.en-row,button.en-figure,.en-open{width:100%}
 .adv-battery{width:100%;display:flex;flex-direction:column;gap:8px}
 .adv-bar-head{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
 .adv-bar-head b{font-weight:600}
-.adv-track{position:relative;height:28px;border-radius:8px;background:var(--raise);overflow:hidden}
+.adv-track{position:relative;align-self:stretch;height:28px;border-radius:8px;background:var(--raise);overflow:hidden}
 .adv-track span{position:absolute;top:0;bottom:0}
 .adv-track .adv-fill{left:0;background:var(--bat)}
 .adv-track .adv-reserve{left:0;z-index:1;background:repeating-linear-gradient(135deg,rgba(128,140,155,.75) 0 3px,transparent 3px 8px)}
@@ -698,6 +698,31 @@ button.en-bar,button.en-row,button.en-figure,.en-open{width:100%}
 .adv-sheet .adv-think{display:flex;align-items:center;justify-content:space-between;padding:0 12px 0 18px}
 .air-smart-line{display:block;width:100%;padding:0;background:none;text-align:left;font-weight:inherit;border-radius:8px}
 .think-note{padding:0;background:none;font-size:inherit}
+.think-sheet .think-back{display:none}
+/* Smart AC and energy on the phone: a page of its own, one column, the whole page scrolls */
+.stage[data-phone] .shade.think-shade{padding:0;place-items:stretch;background:var(--bg)}
+.stage[data-phone] .sheet.think-sheet{width:100%;max-width:none;height:100%;max-height:none;padding:0;gap:0;border-radius:0;overflow:hidden;background:var(--bg)}
+.stage[data-phone] .think-head{justify-content:flex-start;gap:10px;padding:calc(10px + env(safe-area-inset-top)) 14px 10px 8px;background:var(--card);box-shadow:0 1px 0 var(--line)}
+.stage[data-phone] .think-head h2{flex:1;min-width:0;font-size:21px;line-height:1.15}
+.stage[data-phone] .think-head .strong{display:none}
+.stage[data-phone] .think-sheet .think-back{display:flex;align-items:center;gap:2px;flex:none;height:44px;padding:0 12px 0 4px;border-radius:12px;background:var(--raise);font-size:16px}
+.stage[data-phone] .think-cols{display:flex;flex-direction:column;gap:18px;overflow-x:hidden;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;padding:14px 14px calc(24px + env(safe-area-inset-bottom))}
+.stage[data-phone] .think-now-side,.stage[data-phone] .think-right{overflow:visible;flex:none;min-width:0}
+.stage[data-phone] .think-now-side{padding:14px;border-radius:16px;background:var(--card)}
+.stage[data-phone] .think-chartcard{background:var(--card)}
+.stage[data-phone] .think-list{padding:0 12px 4px;border-radius:16px;background:var(--card)}
+.stage[data-phone] .think-reason{grid-template-columns:minmax(0,1fr);gap:2px;font-size:16px}
+.stage[data-phone] .think-reason b{font-size:14px;color:var(--mute)}
+.stage[data-phone] .think-rooms span{font-size:14px}
+.stage[data-phone] .think-chartcard{padding:10px}
+.stage[data-phone] .think-chart{max-height:none}
+.stage[data-phone] .think-chartcard .adv-keys{gap:4px 14px;font-size:14px}
+.stage[data-phone] .think-listhead{flex-wrap:wrap;gap:8px}
+.stage[data-phone] .think-chips{flex-wrap:wrap}
+.stage[data-phone] .think-sheet .think-chips button{height:36px;padding:0 12px;font-size:15px}
+.stage[data-phone] .think-list{flex:none;overflow:visible;min-height:0}
+.stage[data-phone] .think-row{grid-template-columns:auto minmax(0,1fr);gap:2px 8px;padding:9px 2px;font-size:15px}
+.stage[data-phone] .think-row .think-text{grid-column:1/-1}
 
 /* Cameras page */
 .page.cams{gap:12px}

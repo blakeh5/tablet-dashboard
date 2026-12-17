@@ -6,7 +6,7 @@
 
 const THINK_KINDS = { plan: 'Plan', did: 'Smart', you: 'You', advice: 'Advice' };
 const THINK_FILTERS = [['all', 'All'], ['plan', 'Plans'], ['did', 'Smart'], ['you', 'You']];
-const THINK_CHART = { width: 640, height: 170, top: 12, left: 40, right: 40 };
+const THINK_CHART = { width: 640, phoneWidth: 400, height: 170, top: 12, left: 40, right: 40 };
 const THINK_HOURS = 12; // the chart and list reach back to midnight, and at least this far
 const THINK_POLL = 60000;
 
@@ -146,7 +146,9 @@ function thinkingAt(list, t) {
 }
 
 function thinkingChart(app, s, data, from, to, onMark) {
-  const { width, height, top, left, right } = THINK_CHART;
+  const { height, top, left, right } = THINK_CHART;
+  // Narrower on the phone, so its words stay big enough to read at the phone's width.
+  const width = app.stage?.hasAttribute('data-phone') ? THINK_CHART.phoneWidth : THINK_CHART.width;
   const x = (t) => left + (t - from) / (to - from) * (width - left - right);
   const temps = data.temp.filter(([, v]) => v != null);
   const lo = Math.floor(Math.min(21, ...temps.map(([, v]) => v), ...(data.target != null ? [data.target - 1] : [])));
@@ -259,9 +261,13 @@ function thinkingSheet(app) {
     h('div', { class: 'think-listhead' }, h('p', { class: 'think-label' }, 'What happened'), chips), list);
 
   const close = () => { shade.hidden = true; drawn = ''; lit = null; poll.stop(); };
+  // On the tablet a sheet with Close; on the phone a page of its own, with Back at the top and one column that scrolls.
+  const cols = h('div', { class: 'think-cols' }, now, right);
   const sheet = h('div', { class: 'sheet think-sheet', role: 'dialog', 'aria-label': 'Smart AC thinking' },
-    h('div', { class: 'think-head' }, h('h2', {}, 'Smart AC and energy'), h('button', { type: 'button', class: 'strong', onclick: close }, 'Close')),
-    h('div', { class: 'think-cols' }, now, right));
+    h('div', { class: 'think-head' },
+      h('button', { type: 'button', class: 'think-back', 'aria-label': 'Back', onclick: close }, icon('M15 5l-7 7 7 7', 24), 'Back'),
+      h('h2', {}, 'Smart AC and energy'), h('button', { type: 'button', class: 'strong', onclick: close }, 'Close')),
+    cols);
   const shade = h('div', { class: 'shade think-shade', hidden: '', onclick: (e) => { if (e.target === e.currentTarget) close(); } }, sheet);
 
   const smartOn = () => !s.smart.enabled || app.hass.states[s.smart.enabled]?.state === 'on';
@@ -416,7 +422,7 @@ function thinkingSheet(app) {
 
   return {
     el: shade,
-    open() { shade.hidden = false; drawn = ''; filter = 'all'; lit = null; list.scrollTop = 0; update(); poll.start(); },
+    open() { shade.hidden = false; drawn = ''; filter = 'all'; lit = null; list.scrollTop = 0; cols.scrollTop = 0; update(); poll.start(); },
     close,
     update,
   };
