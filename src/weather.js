@@ -136,7 +136,7 @@ function weatherPage(app, page, settings) {
   let hourly = [];
   let hourlyFailed = false;
   let picked = 0; // days from today
-  let radarChoice = null; // null: open when rain is forecast; otherwise true or false as tapped
+  let radarChoice = null; // null: open when there is any chance of rain today; otherwise true or false as tapped
 
   const fetch = async (id, type) => {
     const result = await app.hass.callService('weather', 'get_forecasts', { type }, { entity_id: id }, false, true);
@@ -158,7 +158,7 @@ function weatherPage(app, page, settings) {
   const facts = h('div', { class: 'wx-facts' });
   const chips = h('div', { class: 'wx-chips' });
   const nowCard = h('section', { class: 'card wx-card wx-nowcard', 'aria-label': 'Weather now' },
-    h('div', { class: 'card-head' }, h('h2', {}, 'Now'), place),
+    h('div', { class: 'card-head' }, h('h2', {}, 'Now'), app.station ? h('span', { class: 'wx-headright' }, place, h('button', { type: 'button', class: 'quick wx-station', onclick: () => app.openStation() }, 'Station', icon(ADVICE_CHEVRON, 20))) : place),
     h('div', { class: 'wx-nowtop' }, nowIcon, historyTap(app, nowId, { class: 'wx-deg' }, nowDeg), h('div', { class: 'wx-nowwords' }, nowWords, feels)),
     facts, chips);
 
@@ -394,7 +394,9 @@ function weatherPage(app, page, settings) {
     const now = Date.now();
     const days = forecastDays(daily, now);
     if (!days.some((d) => d.away === picked)) picked = 0;
-    wet = days.some((d) => isWet(d.f, wetChance));
+    // The radar opens by itself only on a day with some chance of rain today; otherwise it waits behind Radar.
+    const today = days.find((d) => d.away === 0)?.f;
+    wet = Boolean(today) && ((today.precipitation_probability ?? 0) > 0 || (today.precipitation ?? 0) > 0);
     const open = radarOpen();
     weekCard.classList.toggle('radar-open', open);
     if (open && !wasOpen) radarPoll.now();

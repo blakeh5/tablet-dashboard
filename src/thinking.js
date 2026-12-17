@@ -7,7 +7,8 @@
 const THINK_KINDS = { plan: 'Plan', did: 'Smart', you: 'You', advice: 'Advice' };
 const THINK_FILTERS = [['all', 'All'], ['plan', 'Plans'], ['did', 'Smart'], ['you', 'You']];
 const THINK_CHART = { width: 640, phoneWidth: 400, height: 170, top: 12, left: 40, right: 40 };
-const THINK_HOURS = 12; // the chart and list reach back to midnight, and at least this far
+const THINK_HOURS = 12; // the chart reaches back to midnight, and at least this far
+const THINK_LIST_HOURS = 24; // the list of what happened reaches back this far
 const THINK_POLL = 60000;
 
 // Smart AC's settings, joined from Home's air con card and the Air con page.
@@ -276,14 +277,16 @@ function thinkingSheet(app) {
     return t > Date.now() ? new Date(t) : null;
   };
 
-  // Home Assistant's history since midnight (or the last 12 hours, if longer): readings and every copy of the log.
+  // Home Assistant's history: readings since midnight (or the last 12 hours, if longer) for the chart,
+  // and every copy of the log over the last 24 hours for the list.
   async function load() {
     const end = Date.now();
     const from = Math.min(midnight(end), end - THINK_HOURS * HOUR);
+    const listFrom = Math.min(from, end - THINK_LIST_HOURS * HOUR);
     const plain = [s.temperature, s.battery, s.entity].filter((id) => id && app.hass.states[id]);
     const full = [s.smart.log, s.advice].filter((id) => id && app.hass.states[id]);
     const ask = (ids, attrs) => (ids.length ? app.hass.callWS({
-      type: 'history/history_during_period', start_time: new Date(from).toISOString(), end_time: new Date(end).toISOString(),
+      type: 'history/history_during_period', start_time: new Date(attrs ? listFrom : from).toISOString(), end_time: new Date(end).toISOString(),
       entity_ids: ids, minimal_response: !attrs, no_attributes: !attrs, significant_changes_only: false,
     }) : Promise.resolve({}));
     const [a, b] = await Promise.all([ask(plain, false), ask(full, true)]);
@@ -302,7 +305,7 @@ function thinkingSheet(app) {
       was = title;
     }
     past = {
-      from, entries, advice: adviceRows, logKept: copies.length > 1,
+      from, listFrom, entries, advice: adviceRows, logKept: copies.length > 1,
       temp: s.temperature ? changes(s.temperature, number) : [],
       battery: s.battery ? changes(s.battery, number) : [],
       ac: s.entity ? changes(s.entity) : [],
@@ -317,7 +320,7 @@ function thinkingSheet(app) {
   function allEntries() {
     const map = new Map(past?.entries || []);
     thinkingEntries(app.hass.states[s.smart.log]?.attributes, map);
-    const from = past?.from ?? Math.min(midnight(Date.now()), Date.now() - THINK_HOURS * HOUR);
+    const from = past?.listFrom ?? Date.now() - THINK_LIST_HOURS * HOUR;
     return [...map.values(), ...(past?.advice || [])].filter((e) => e.at >= from).sort((x, y) => y.at - x.at);
   }
 
@@ -338,7 +341,7 @@ function thinkingSheet(app) {
           e.count ? h('small', {}, `${e.count} plans the same, ${when}`) : null));
       out.push(row);
     }
-    if (!rows.length) out.push(h('p', { class: 'think-empty' }, filter === 'all' ? 'Nothing recorded yet today.' : 'None of these today.'));
+    if (!rows.length) out.push(h('p', { class: 'think-empty' }, filter === 'all' ? 'Nothing recorded in the last 24 hours.' : 'None of these in the last 24 hours.'));
     else if (past && !past.logKept && s.smart.log) out.push(h('p', { class: 'think-empty' }, 'Home Assistant keeps only the latest 10 of each here, so earlier ones are missing.'));
     list.replaceChildren(...out);
     const litRow = list.querySelector('[data-lit=true]');

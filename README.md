@@ -149,7 +149,34 @@ Works with no settings of its own: it uses the Home `weather` (now) and `forecas
 
 **7 days** puts every day's low and high on one scale, with the rain chance and amount under each. The line above the days gives the forecast's own words for the picked day.
 
-**Rain radar** sits beside the days when any of them is wet. Otherwise it folds into a slim Radar button at the side, so the days get the room; tap it to slide the radar out. Tap a radar picture to open it in Home Assistant; a radar card works as it does on any dashboard. After the screen has been idle it goes back to showing or folding by the forecast.
+**Rain radar** sits beside the days when today has any chance of rain (above 0%, or any rain forecast). Otherwise it folds into a slim Radar button at the side, so the days get the room; tap it to slide the radar out. Tap a radar picture to open it in Home Assistant; a radar card works as it does on any dashboard. After the screen has been idle it goes back to showing or folding by the forecast.
+
+**Weather station** (optional): a Station button on Now opens every weather reading you list, side by side from each source, today's forecast details, and charts of the last 24 hours (temperature, humidity, wind, pressure, rain today and dew point, one coloured line for each source). On the phone it's a card under Now and opens as a page of its own. Tap a reading or a chart for its history.
+```yaml
+  weather:
+    station:
+      sources:                            # each a name and any of its sensors, or a weather entity
+        - name: Local weather
+          note: Netatmo                   # small, under the name
+          temperature: sensor.example_temperature
+          humidity: sensor.example_humidity
+          pressure: sensor.example_pressure
+          wind: sensor.example_wind_speed
+          rain_today: sensor.example_rain_today
+          rain: sensor.example_rain       # also: feels_like, dew_point, gust, wind_direction, uv, cloud
+        - { name: Forecast, weather: weather.example }   # reads the weather entity's own figures
+      today:                              # all optional
+        text: sensor.example_extended_text_0
+        high: sensor.example_temp_max_0
+        low: sensor.example_temp_min_0
+        uv: sensor.example_uv_category_0
+        uv_from: sensor.example_uv_start_time_0
+        uv_to: sensor.example_uv_end_time_0
+        fire: sensor.example_fire_danger_0
+        rain_chance: sensor.example_rain_chance_0
+        rain_amount: sensor.example_rain_amount_range_0
+        warnings: sensor.example_warnings
+```
 
 ### Calendar
 The page works with no extra settings: it uses the calendar from its `status`, the `people` colours and the Home `forecast`. Rows follow the order of `people`.
@@ -326,6 +353,20 @@ Now playing and Up next on the left; Play on and the library on the right. Music
 **Library:** your Music Assistant playlists (recently played and all), and search across songs, artists, albums and playlists. Shuffle applies when a playlist starts. A playlist that can't play on the Echos says **Not on Echos** on its cover, and fades while the Echos are picked: it has to be a Spotify playlist in Music Assistant, or have the same name as one of your Spotify playlists.
 
 **Up next:** on Music Assistant, the next song, then the playlist's songs in order; on the Echos, the playlist's songs in order, as Spotify doesn't share its queue. The corner button on Now playing opens full screen.
+
+### Devices
+A page for the person who looks after the house: the IT cupboard and how much energy each plug-in appliance uses. It shows only for the people in `users` (by name or user ID), or, without it, only for Home Assistant's owner; everyone else never sees its side button or its More tile on the phone.
+```yaml
+  devices:
+    users: [Alex]
+    it:                                   # each now, with the last 24 hours on a chart
+      - { name: Pi processor, entity: sensor.system_monitor_processor_use, warn: 80 }   # orange from this level
+      - { name: Pi temperature, entity: sensor.system_monitor_processor_temperature, warn: 70 }
+      - { name: Pi memory, entity: sensor.system_monitor_memory_usage, warn: 85 }
+    appliances:                           # a power sensor (W) and an energy meter that counts up (kWh)
+      - { name: Desk, power: sensor.example_plug_power, energy: sensor.example_plug_energy }
+```
+**Appliance energy** lists every appliance with its power now, today's energy as a bar (all on one scale) and the last 7 days as small columns with their total, most used today first. Today's figure comes from Home Assistant's long-term statistics plus the meter's count since the last full hour.
 
 ### Phone
 

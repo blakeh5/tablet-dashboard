@@ -46,6 +46,29 @@ function checkWeather(weather, fail) {
   const chips = weather.chips;
   if (chips && (!Array.isArray(chips) || chips.some((c) => typeof c?.entity !== 'string'))) fail('weather: "chips" must be a list, each with an "entity"');
   for (const c of chips || []) if (c.kind && !CHIP_KINDS.includes(c.kind)) fail(`weather: chip kind "${c.kind}" is unknown. Use: ${CHIP_KINDS.join(', ')}`);
+  const station = weather.station;
+  if (station != null) {
+    if (typeof station !== 'object' || !Array.isArray(station.sources) || !station.sources.length) fail('weather: "station" needs "sources", a list');
+    for (const src of asList(station?.sources)) {
+      if (!src || typeof src !== 'object') { fail('weather: each station source must have sensors or a "weather" entity'); continue; }
+      for (const [key, value] of Object.entries(src)) {
+        if (['name', 'note', 'colour'].includes(key)) continue;
+        if (key !== 'weather' && !STATION_KEYS.includes(key)) fail(`weather: station source "${src.name || ''}": "${key}" is unknown. Use: weather, ${STATION_KEYS.join(', ')}`);
+        else if (typeof value !== 'string') fail(`weather: station source "${src.name || ''}": "${key}" must be an entity`);
+      }
+    }
+    for (const [key, value] of Object.entries(station?.today || {})) {
+      if (!STATION_TODAY.includes(key)) fail(`weather: station today "${key}" is unknown. Use: ${STATION_TODAY.join(', ')}`);
+      else if (typeof value !== 'string') fail(`weather: station today "${key}" must be an entity`);
+    }
+  }
+}
+
+function checkDevices(dev, fail) {
+  if (dev.users != null && !asList(dev.users).every((u) => typeof u === 'string' && u.trim())) fail('devices: "users" must be a list of names or user IDs');
+  if (dev.it != null && (!Array.isArray(dev.it) || dev.it.some((r) => !r?.name || typeof r.entity !== 'string'))) fail('devices: "it" must be a list, each with a "name" and "entity"');
+  for (const r of asList(dev.it)) if (r?.warn != null && typeof r.warn !== 'number') fail(`devices: "${r.name}": "warn" must be a number`);
+  if (dev.appliances != null && (!Array.isArray(dev.appliances) || dev.appliances.some((a) => !a?.name || (typeof a.power !== 'string' && typeof a.energy !== 'string')))) fail('devices: "appliances" must be a list, each with a "name" and a "power" or "energy" sensor');
 }
 
 function checkAircon(air, fail) {
@@ -145,6 +168,7 @@ function checkConfig(config) {
     if (id === 'aircon' && page) checkAircon(page, fail);
     if (id === 'cameras' && page) checkCameras(page, fail);
     if (id === 'music' && page) checkMusic(page, fail);
+    if (id === 'devices' && page) checkDevices(page, fail);
     if ((id === 'aircon' || id === 'home') && page?.rooms) checkRoomControls(page.rooms, id, fail);
     const grouped = id === 'lights' ? page?.groups : null;
     if (grouped && (!Array.isArray(grouped) || grouped.some((g) => !g?.name || !Array.isArray(g.tiles)))) fail('lights: "groups" must be a list, each with a "name" and "tiles"');

@@ -10,6 +10,9 @@ const shortHour = (time) => { const t = new Date(time).getHours(); return `${t %
 const kwh = (n) => (n == null ? 'No data' : `${n.toFixed(1)} kWh`);
 const kw = (n) => (n == null ? '–' : `${n.toFixed(1)} kW`);
 const signed = (n) => `${n > 0.05 ? '+' : n < -0.05 ? '−' : ''}${Math.abs(n).toFixed(1)}`;
+// Forecasts are whole numbers: a decimal place claims more than a forecast knows.
+const kwhWhole = (n) => (n == null ? 'No data' : `${Math.round(n)} kWh`);
+const signedWhole = (n) => { const r = Math.round(n); return `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r)}`; };
 const round1 = (n) => (n == null ? null : Math.round(n * 10) / 10);
 const bandOf = (value) => BANDS.find(([from]) => value >= from);
 
@@ -284,9 +287,9 @@ function energyPage(app, page, settings) {
           track.append(fill);
           if (soFar != null) { const mark = h('i', { class: 'en-due' }); mark.style.left = `${Math.min(100, soFar / Math.max(expect, 0.1) * 100).toFixed(1)}%`; track.append(mark); }
           const gap = made != null && soFar != null ? made - soFar : null;
-          out.push(historyTap(app, ids[0], { class: 'en-progress', 'aria-label': `Forecast ${kwh(expect)} today${gap == null ? '' : `, ${signed(gap)} kWh against forecast so far`}. Forecast history` },
-            h('div', { class: 'en-row' }, h('span', { class: 'mute' }, 'Forecast today'), h('b', {}, kwh(expect))), track,
-            gap == null ? null : h('div', { class: 'en-row' }, h('span', { class: 'mute' }, 'Against forecast so far'), h('b', { class: gap < -0.05 ? 'en-behind' : '' }, `${signed(gap)} kWh`))));
+          out.push(historyTap(app, ids[0], { class: 'en-progress', 'aria-label': `Forecast ${kwhWhole(expect)} today${gap == null ? '' : `, ${signedWhole(gap)} kWh against forecast so far`}. Forecast history` },
+            h('div', { class: 'en-row' }, h('span', { class: 'mute' }, 'Forecast today'), h('b', {}, kwhWhole(expect))), track,
+            gap == null ? null : h('div', { class: 'en-row' }, h('span', { class: 'mute' }, 'Against forecast so far'), h('b', { class: gap <= -0.5 ? 'en-behind' : '' }, `${signedWhole(gap)} kWh`))));
         }
         if (days.length) {
           // Bars: tomorrow widest, narrowing further out as the forecast is less certain. Colour by band.
@@ -587,6 +590,8 @@ function energyPage(app, page, settings) {
 
   const tabs = Object.entries(ENERGY_TABS).map(([id, name]) => [id, h('button', { type: 'button', onclick: () => { state.tab = id; update(); } }, name)]);
   const pricesButton = settings.prices ? h('button', { type: 'button', class: 'quick en-prices-button', onclick: () => openSheet('prices') }, 'Prices') : null;
+  // Smart AC and energy: what Smart AC wants and why, today's chart and what happened.
+  const smartButton = app.thinking ? h('button', { type: 'button', class: 'quick en-prices-button en-smart-button', 'aria-label': 'Smart AC and energy', onclick: () => app.openThinking() }, 'Smart AC', icon(ADVICE_CHEVRON, 20)) : null;
   const panel = h('section', { class: 'card en-panel' });
   const advice = app.config.advice ? adviceLine(app, { full: true, cls: 'card adv-card' }) : null;
   let shown = '';
@@ -636,7 +641,7 @@ function energyPage(app, page, settings) {
         h('section', { class: 'card en-day', 'aria-label': 'Day' },
           h('div', { class: 'en-top' }, key('Solar', 'solar', source.solar), key('House', 'use', source.load), key('Battery', 'bat', source.battery), h('span', { class: 'en-buttons' }, other, play, nowButton)),
           h('div', { class: 'en-plot' }, drawing, note), scrub)),
-      h('div', { class: 'column' }, advice?.el, h('div', { class: 'en-tab-row' }, h('div', { class: 'segments en-tabs' }, tabs.map(([, el]) => el)), pricesButton), panel), shade),
+      h('div', { class: 'column' }, advice?.el, h('div', { class: 'en-tab-row' }, h('div', { class: 'segments en-tabs' }, tabs.map(([, el]) => el)), pricesButton, smartButton), panel), shade),
     update,
     show() { scene.show(); history.start(); skies.start(); },
     hide() { clearInterval(playing); playing = 0; closeSheet(); scene.hide(); history.stop(); skies.stop(); },

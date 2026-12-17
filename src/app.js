@@ -29,6 +29,7 @@ class DashboardApp {
       const status = h('span', { class: 'nav-status' });
       const el = h('button', { class: 'nav', type: 'button', onclick: () => { haptic(this.host); this.open(page.id); } }, icon(page.icon), h('span', { class: 'nav-name' }, page.name), status);
       holdHistory(el, () => statusEntity(this.hass, this.config.pages[page.id]?.status));
+      if (page.allowed) el.hidden = true;
       return { page, el, status };
     });
     this.themeButton = h('button', { class: 'theme', type: 'button', 'aria-label': 'Light, dark or auto. Hold for options.' });
@@ -39,7 +40,8 @@ class DashboardApp {
     this.options = this.drawOptions();
     this.advice = this.config.advice ? adviceSheet(this) : null;
     this.thinking = thinkingSheet(this);
-    this.stage = h('div', { class: 'stage' }, h('nav', { 'aria-label': 'Pages' }, this.nav.map((n) => n.el), this.themeButton), this.main, this.notice, this.toastEl, this.advice?.el, this.thinking?.el, this.options);
+    this.station = stationSheet(this);
+    this.stage = h('div', { class: 'stage' }, h('nav', { 'aria-label': 'Pages' }, this.nav.map((n) => n.el), this.themeButton), this.main, this.notice, this.toastEl, this.advice?.el, this.thinking?.el, this.station?.el, this.options);
     this.root.append(h('style', {}, STYLE), this.stage);
     this.dropHold = watchHolds(this, this.root);
     // Vibrate on every control except the side buttons and theme button, which do their own.
@@ -134,6 +136,7 @@ class DashboardApp {
     this.toastEl.hidden = true;
     this.advice?.close();
     this.thinking?.close();
+    this.station?.close();
     this.page = null;
     this.main.replaceChildren();
     this.host.remove();
@@ -149,15 +152,22 @@ class DashboardApp {
     if (!this.hass) return;
     this.applyConnection();
     this.applyTheme();
-    for (const n of this.nav) setText(n.status, statusText(this.hass, this.config.pages[n.page.id]?.status));
+    for (const n of this.nav) {
+      setText(n.status, statusText(this.hass, this.config.pages[n.page.id]?.status));
+      if (n.page.allowed) n.el.hidden = !n.page.allowed(this);
+    }
+    if (this.page && PAGES.find((p) => p.id === this.page)?.allowed?.(this) === false) this.open('home');
     this.built[this.page]?.update();
     this.advice?.update();
     this.thinking?.update();
+    this.station?.update();
   }
 
   openAdvice() { if (this.running && this.advice) { this.thinking?.close(); this.advice.open(); } }
 
-  openThinking() { if (this.running && this.thinking) { this.advice?.close(); this.thinking.open(); } }
+  openThinking() { if (this.running && this.thinking) { this.advice?.close(); this.station?.close(); this.thinking.open(); } }
+
+  openStation() { if (this.running && this.station) { this.advice?.close(); this.thinking?.close(); this.station.open(); } }
 
   // Controls stop straight away; the notice waits 3 seconds so a brief drop doesn't flash.
   applyConnection() {
@@ -188,6 +198,7 @@ class DashboardApp {
   }
 
   open(id) {
+    if (PAGES.find((p) => p.id === id)?.allowed?.(this) === false) id = 'home';
     const changed = this.page !== id || !this.main.firstChild;
     if (changed) {
       if (this.page !== id) this.built[this.page]?.hide?.();
@@ -204,7 +215,7 @@ class DashboardApp {
   touched() {
     clearTimeout(this.idleTimer);
     const minutes = this.config.idle_minutes ?? 5;
-    if (minutes > 0) this.idleTimer = setTimeout(() => { this.options.hidden = true; this.advice?.close(); this.thinking?.close(); this.closeHistory(); this.open('home'); Object.values(this.built).forEach((p) => p.idle?.()); }, minutes * 60000);
+    if (minutes > 0) this.idleTimer = setTimeout(() => { this.options.hidden = true; this.advice?.close(); this.thinking?.close(); this.station?.close(); this.closeHistory(); this.open('home'); Object.values(this.built).forEach((p) => p.idle?.()); }, minutes * 60000);
   }
 
   // A sensor's first view already has its chart, and a close button, so it opens there.

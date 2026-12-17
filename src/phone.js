@@ -87,7 +87,7 @@ function phWho(app) {
 // A round dot in the person's tablet colour with their initials; a shared event splits the dot.
 function phDot(who, people) {
   const el = h('span', { class: 'ph-pd' });
-  if (!who.length) { el.classList.add('none'); el.textContent = '·'; return el; }
+  if (!who.length) { el.classList.add('none'); el.setAttribute('aria-hidden', 'true'); return el; } // an empty space, so the name stays in line
   const everyone = who.length > 2 && who.length === Object.keys(people).length;
   el.textContent = everyone ? 'All' : who.map((n) => n.charAt(0)).join('');
   const part = 100 / who.length;
@@ -686,6 +686,8 @@ function phoneEnergy(app, page, settings) {
   const adviceCard = app.config.advice ? h('button', { class: 'ph-card ph-advice', type: 'button', onclick: () => app.openAdvice() },
     h('div', { class: 'ph-head' }, adviceTitle, h('span', { class: 'ph-pill' }, 'Advice')), adviceWhy) : null;
   if (adviceCard) holdHistory(adviceCard, app.config.advice.entity);
+  const smartLink = app.thinking ? h('button', { class: 'ph-card ph-linkcard', type: 'button', onclick: () => app.openThinking() },
+    h('b', {}, 'Smart AC and energy'), h('span', { class: 'mute' }, 'What it wants, today and what happened'), icon(ADVICE_CHEVRON, 22)) : null;
 
   // Solar, Battery, House and Grid, each filled left to right by how full it is.
   const tile = (name, id) => {
@@ -802,7 +804,7 @@ function phoneEnergy(app, page, settings) {
     const key = JSON.stringify([days.map((d) => d.value), made]);
     if (key === drawnFc) return;
     drawnFc = key;
-    const val = (d) => (d?.value == null ? '–' : `${d.value.toFixed(1)} kWh`);
+    const val = (d) => (d?.value == null ? '–' : `${Math.round(d.value)} kWh`);
     fcTop.replaceChildren(h('span', {}, 'Today ', h('b', {}, val(days[0]))), days[1] ? h('span', {}, 'Tomorrow ', h('b', {}, val(days[1]))) : null);
     const most = Math.max(60, ...days.map((d) => d.value ?? 0));
     fcBody.replaceChildren(
@@ -812,7 +814,7 @@ function phoneEnergy(app, page, settings) {
         const band = d.value == null ? null : bandOf(d.value);
         bar.style.width = `${d.value == null ? 0 : Math.max(2, d.value / most * 100).toFixed(1)}%`;
         if (band) bar.classList.add(`band-${band[1]}`);
-        return historyTap(app, d.id, { class: 'ph-sb', 'aria-label': `${d.name}: ${val(d)}. Forecast history` }, h('b', {}, d.name), h('span', { class: 'ph-track' }, bar), h('em', {}, d.value == null ? '–' : d.value.toFixed(1)));
+        return historyTap(app, d.id, { class: 'ph-sb', 'aria-label': `${d.name}: ${val(d)}. Forecast history` }, h('b', {}, d.name), h('span', { class: 'ph-track' }, bar), h('em', {}, d.value == null ? '–' : String(Math.round(d.value))));
       }),
       h('div', { class: 'ph-note' }, 'kWh. Green over 40, yellow 20 to 40, orange under 20.'));
   }
@@ -856,7 +858,7 @@ function phoneEnergy(app, page, settings) {
 
   return {
     el: h('section', { class: 'page ph-page ph-energy-page', 'aria-label': page.name },
-      adviceCard, h('div', { class: 'ph-flowgrid' }, h('div', { class: 'ph-g2' }, solar.el, battery.el), flowLines, h('div', { class: 'ph-g2' }, house.el, grid.el)), chartCard, fcFold.el),
+      adviceCard, smartLink, h('div', { class: 'ph-flowgrid' }, h('div', { class: 'ph-g2' }, solar.el, battery.el), flowLines, h('div', { class: 'ph-g2' }, house.el, grid.el)), chartCard, fcFold.el),
     update,
     show() { history.start(); },
     hide() { history.stop(); },
@@ -922,6 +924,8 @@ function phoneWeather(app, page, settings) {
   const dayList = h('div', {});
   const daysCard = phCard('ph-wx-days', phHead('7 days', h('small', {}, 'low · top')), dayList);
   const radar = wx.ids.radar ? h('button', { class: 'ph-btn ph-wide', type: 'button', onclick: () => app.openHistory(wx.ids.radar, 'info') }, 'Rain radar') : null;
+  const station = app.station ? h('button', { class: 'ph-card ph-linkcard', type: 'button', onclick: () => app.openStation() },
+    h('b', {}, 'Weather station'), h('span', { class: 'mute' }, 'Every reading, with the last 24 hours'), icon(ADVICE_CHEVRON, 22)) : null;
 
   // Colour by temperature: cool under 20, mild to 30, warm to the hot mark, hot above.
   const tone = (t) => (t >= wx.ids.hot ? 'var(--ph-hot)' : t >= 24 ? 'var(--ph-mild)' : t >= 20 ? 'var(--ph-mild)' : 'var(--ph-cool)');
@@ -1026,7 +1030,7 @@ function phoneWeather(app, page, settings) {
   }
 
   return {
-    el: h('section', { class: 'page ph-page ph-weather', 'aria-label': page.name }, nowCard, hoursCard, daysCard, radar),
+    el: h('section', { class: 'page ph-page ph-weather', 'aria-label': page.name }, nowCard, station, hoursCard, daysCard, radar),
     update,
     show() { wx.start(); },
     hide() { wx.stop(); },
@@ -1036,7 +1040,7 @@ function phoneWeather(app, page, settings) {
 // ---- More: the other pages, and the garage door
 
 function phoneMore(app, page) {
-  const items = ['calendar', 'weather', 'lights', 'music'].map((id) => {
+  const items = ['calendar', 'weather', 'lights', 'music', 'devices'].map((id) => {
     const p = PHONE_PAGES.find((x) => x.id === id);
     const state = h('span', {});
     const el = h('button', { class: 'ph-more-item', type: 'button', onclick: () => { if (el.getAttribute('aria-disabled') !== 'true') app.open(id); } }, icon(p.icon, 26), h('b', {}, p.name), state);
@@ -1051,6 +1055,7 @@ function phoneMore(app, page) {
       h('p', { class: 'ph-note' }, `Hold the ${THEMES[app.theme]} button at the top for options. Version ${VERSION}.`)),
     update() {
       for (const i of items) {
+        if (i.id === 'devices') i.el.hidden = !devicesAllowed(app);
         const off = i.id === 'music' && app.away;
         setAttr(i.el, 'aria-disabled', off);
         setText(i.state, off ? 'Only at home' : statusText(app.hass, app.config.pages[i.id]?.status) || '');
@@ -1073,6 +1078,7 @@ const PHONE_PAGES = [
   { id: 'weather', name: 'Weather', build: phoneWeather },
   { id: 'lights', name: 'Lights', build: lightsPage },
   { id: 'music', name: 'Music', build: musicPage },
+  { id: 'devices', name: 'Devices', build: devicesPage, allowed: devicesAllowed },
 ].map((p) => ({ ...p, icon: p.icon || PAGES.find((x) => x.id === p.id)?.icon }));
 const PHONE_NAV = ['home', 'aircon', 'cameras', 'energy', 'more'];
 
@@ -1094,10 +1100,11 @@ class PhoneApp extends DashboardApp {
     this.options = this.drawOptions();
     this.advice = this.config.advice ? adviceSheet(this) : null;
     this.thinking = thinkingSheet(this);
+    this.station = stationSheet(this);
     this.stage = h('div', { class: 'stage', 'data-phone': '' },
       h('header', { class: 'ph-top' }, this.title, where, this.themeButton), this.main,
       h('nav', { class: 'ph-bar', 'aria-label': 'Pages' }, this.nav.map((n) => n.el)),
-      this.notice, this.toastEl, this.advice?.el, this.thinking?.el, this.options);
+      this.notice, this.toastEl, this.advice?.el, this.thinking?.el, this.station?.el, this.options);
     this.root.append(h('style', {}, STYLE), this.stage);
     this.dropHold = watchHolds(this, this.root);
     this.main.addEventListener('click', (e) => {
@@ -1113,6 +1120,7 @@ class PhoneApp extends DashboardApp {
     this.built[this.page]?.update();
     this.advice?.update();
     this.thinking?.update();
+    this.station?.update();
   }
 
   // A phone stays on the page it was left on.
@@ -1126,7 +1134,8 @@ class PhoneApp extends DashboardApp {
   }
 
   open(id) {
-    const page = PHONE_PAGES.find((p) => p.id === id) || PHONE_PAGES[0];
+    let page = PHONE_PAGES.find((p) => p.id === id) || PHONE_PAGES[0];
+    if (page.allowed?.(this) === false) page = PHONE_PAGES[0];
     if (page.id === 'music' && this.away) { this.toast('Music is only at home'); return; }
     const changed = this.page !== page.id || !this.main.firstChild;
     if (changed) {
