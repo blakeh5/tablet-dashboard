@@ -95,6 +95,7 @@ function drawTimeline(el, { app, where, events, people, now, open }) {
       name ? h('span', { class: 'tl-free' }, freeText(events, name, now, scale.to)) : null,
       name ? h('span', { class: 'tl-at' }) : null);
     head.style.background = name ? people[name] : NOBODY_BG;
+    head.style.color = name ? inkOn(people[name]) : INK;
     if (name) head.dataset.person = name;
     return head;
   });
@@ -110,6 +111,7 @@ function drawTimeline(el, { app, where, events, people, now, open }) {
     return h('div', { class: 'tl-cell' }, once.slice(0, 2).map(({ e, day }) => {
       const chip = h('button', { class: 'tl-chip', type: 'button', onclick: () => open(day) }, h('b', {}, `${dayName(day)} `), e.what);
       chip.style.background = colourFor(e.who, people);
+      chip.style.color = inkFor(e.who, people);
       return chip;
     }), once.length > 2 ? h('button', { class: 'tl-more', type: 'button', onclick: () => open(once[2].day) }, `+${once.length - 2}`) : null);
   });
@@ -148,6 +150,7 @@ function drawTimeline(el, { app, where, events, people, now, open }) {
     // Across a shared block the colours run sideways, to match the columns.
     const colour = colourFor(b.e.who, people);
     node.style.background = b.span > 1 ? colour.replace('linear-gradient(', 'linear-gradient(90deg,') : colour;
+    node.style.color = inkFor(b.e.who, people);
     node.style.top = percent(b.top);
     node.style.height = percent(size);
     node.style.left = across(b.column + b.lane * b.span / b.lanes);

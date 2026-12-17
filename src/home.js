@@ -463,6 +463,7 @@ function calendarCard(app, settings, extras = []) {
     if (all) chip.style.background = '#d5dee7';
     else if (who.length) chip.style.background = who.length === 1 ? people[who[0]] : `linear-gradient(${who.map((n, i) => `${people[n]} ${i * part}% ${(i + 1) * part}%`).join(',')})`;
     else chip.hidden = true;
+    if (who.length && !all) chip.style.color = inkFor(who, people);
     return h('div', { class: who.length ? 'event' : 'event nobody' }, h('span', { class: 'when' }, h('b', {}, e.day), h('span', { class: 'mute' }, e.time)), chip, h('span', { class: 'what' }, what));
   }
 

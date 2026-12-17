@@ -272,10 +272,28 @@ button.cal-lane,button.tl-head{text-align:left}
 .cal-block.tight .cal-event b{white-space:nowrap}
 .cal-block.tight .cal-event span{display:inline;margin-left:5px}
 .cal-more{flex:none;font-size:14px;font-weight:700;line-height:1.1;padding-left:4px}
-.cal-later{height:92px;flex:none;display:flex;align-items:center;gap:22px;padding:0 20px;border-radius:20px;background:var(--card);overflow:hidden}
-.cal-next{flex:1;min-width:0;display:flex;align-items:center;gap:12px;padding:0;background:none;text-align:left;line-height:1.2}
+.cal-body{position:relative;flex:1;min-height:0;display:flex;gap:12px}
+.cal-body>.cal-week{flex:1;min-width:0}
+.cal-fold{flex:none;width:44px;border-radius:14px;background:var(--raise);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;font-size:16px;font-weight:600;padding:0}
+.cal-fold span{writing-mode:vertical-rl;transform:rotate(180deg)}
+.cal-fold svg{transform:rotate(180deg);transition:transform .3s}
+.cal-body[data-open=true] .cal-fold svg{transform:none}
+.cal-laterbox{position:absolute;top:0;bottom:0;right:56px;width:300px;z-index:4;display:flex;opacity:0;visibility:hidden;transform:translateX(24px);transition:transform .3s,opacity .3s,visibility 0s .3s}
+.cal-body[data-open=true] .cal-laterbox{opacity:1;visibility:visible;transform:none;transition-delay:0s}
+.cal-later{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px;padding:16px;border-radius:20px;background:var(--card);box-shadow:0 8px 28px #0004;overflow:hidden}
+.cal-later h2{flex:none;margin:0;font-size:22px}
+.cal-next{flex:none;min-width:0;display:flex;align-items:center;gap:12px;padding:0;background:none;text-align:left;line-height:1.2}
 .cal-next>span:last-child{display:flex;flex-direction:column;min-width:0}
 .cal-next .cal-what{-webkit-line-clamp:2}
+.cal-otherslot{position:relative;min-width:0;display:flex;align-items:center}
+.cal-otherslot.open{z-index:3}
+.cal-other{height:28px;padding:0 10px 0 12px;border-radius:14px;background:var(--raise);color:var(--ink);font-size:15px;font-weight:600;display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.cal-other svg{transform:rotate(90deg);transition:transform .2s}
+.cal-other[aria-expanded=true]{background:var(--on);color:var(--onink)}
+.cal-other[aria-expanded=true] svg{transform:rotate(-90deg)}
+.cal-pop{position:absolute;top:100%;left:0;margin-top:4px;width:max-content;min-width:100%;max-width:280px;display:flex;flex-direction:column;gap:4px;padding:6px;border-radius:14px;background:var(--card);box-shadow:0 8px 24px #0005}
+.cal-pop.edge{left:auto;right:0}
+.cal-pop .cal-event{flex:none;background:#d5dee7;color:#162231;text-align:left}
 .cal-bar{width:14px;height:44px;flex:none;border-radius:7px}
 .cal-month{flex:1;min-height:0;display:grid;grid-template-columns:repeat(7,minmax(0,1fr));grid-template-rows:28px repeat(4,minmax(0,1fr));gap:6px}
 .cal-dow{padding-left:10px;font-weight:700}
