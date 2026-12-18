@@ -631,7 +631,7 @@ button.en-bar,button.en-row,button.en-figure,.en-open{width:100%}
 .air-room-top b{font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .air-room-temp{font-size:24px;font-weight:600;line-height:1;white-space:nowrap}
 .air-room-temp[data-none=true]{font-size:14px;font-weight:500;color:var(--mute)}
-.air-bar{position:relative;height:40px;border-radius:11px;background:var(--card);overflow:hidden;touch-action:none;cursor:ew-resize}
+.air-bar{position:relative;height:40px;border-radius:11px;background:var(--card);overflow:hidden;touch-action:pan-y;cursor:ew-resize}
 .air-bar i{position:absolute;left:0;top:0;bottom:0;background:#7cb8ea;border-radius:11px 0 0 11px}
 .stage[data-theme=dark] .air-bar i{background:#3b78b4}
 .air-bar span{position:absolute;left:10px;top:50%;transform:translateY(-50%);font-weight:700;font-size:17px}

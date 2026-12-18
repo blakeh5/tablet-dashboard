@@ -116,7 +116,9 @@ async function loadArrays(hass, arrays, start, now) {
   const rest = [];
   for (const id of ids) {
     const rows = (stats[id] || []).filter((r) => r.mean != null);
-    if (rows.length) out[id] = rows.map((r) => [new Date(r.start).getTime() + SLOT / 2, r.mean]);
+    const unit = hass.states[id]?.attributes.unit_of_measurement;
+    const scale = unit === 'W' ? 0.001 : unit === 'MW' ? 1000 : 1; // power is drawn in kW, as the readings above it are
+    if (rows.length) out[id] = rows.map((r) => [new Date(r.start).getTime() + SLOT / 2, r.mean * scale]);
     else rest.push(id);
   }
   if (!rest.length) return out;

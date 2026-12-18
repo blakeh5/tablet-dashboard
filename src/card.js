@@ -242,8 +242,18 @@ class TabletDashboardCard extends HTMLElement {
   set editMode(value) { this._editMode = value; this.refresh(); }
   get editMode() { return this._editMode; }
 
-  connectedCallback() { this.refresh(); }
-  disconnectedCallback() { this.exited = false; clearTimeout(this.returnTimer); this.app?.stop(); }
+  // Off the page, the card stops listening for the screen width, so it never builds itself while hidden.
+  connectedCallback() {
+    if (this.checked && this.app) { this.watchWidth(); this.relayout(); }
+    this.refresh();
+  }
+  disconnectedCallback() {
+    this.exited = false;
+    clearTimeout(this.returnTimer);
+    this.widthQuery?.removeEventListener?.('change', this.onWidth);
+    this.widthQuery = null;
+    this.app?.stop();
+  }
 
   // Asked from the card itself: the screen sits outside Home Assistant, which wouldn't hear it.
   moreInfo(entityId, view) {

@@ -170,7 +170,7 @@ function adviceChart(app, a) {
   }
   // Time marks every few hours, on the hour.
   const marks = [];
-  for (let t = Math.ceil(from / HOUR) * HOUR; t < to; t += HOUR) {
+  for (let t = nextHour(from); t < to; t += HOUR) {
     if (new Date(t).getHours() % 3 === 0 && Number(x(t)) > 16 && Number(x(t)) < ADV_CHART.width - 16) marks.push(t);
   }
   parts.push(svg('text', { x: 0, y: ADV_CHART.height + 22, class: 'en-axis' }, 'Now'));

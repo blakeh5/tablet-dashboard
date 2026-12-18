@@ -64,7 +64,7 @@ function smoothPath(points, base) {
 // Hour labels every `every` hours, kept clear of the edges.
 function hourMarks(from, to, every, x, width, y) {
   const out = [];
-  for (let t = Math.ceil(from / HOUR) * HOUR; t < to; t += HOUR) {
+  for (let t = nextHour(from); t < to; t += HOUR) {
     const at = x(t);
     if (new Date(t).getHours() % every === 0 && at > 24 && at < width - 24) out.push(svg('text', { x: at.toFixed(1), y, class: 'en-axis', 'text-anchor': 'middle' }, shortHour(t)));
   }
@@ -453,8 +453,10 @@ function energyPage(app, page, settings) {
     const { hass } = app;
     return (settings.arrays || []).map((a, i) => {
       const id = a.power || a.entity;
-      const value = a.power ? kilowatts(hass, a.power) : numberOf(hass, a.entity);
-      const unit = a.power ? 'kW' : hass.states[a.entity]?.attributes.unit_of_measurement || '';
+      const own = hass.states[id]?.attributes.unit_of_measurement || '';
+      const power = a.power || ['W', 'kW', 'MW'].includes(own); // an array given in W is still shown in kW
+      const value = power ? kilowatts(hass, id) : numberOf(hass, id);
+      const unit = power ? 'kW' : own;
       return { name: a.name, id, colour: ARRAY_COLOURS[i % ARRAY_COLOURS.length], unit, value: round1(value), text: value == null ? missing(id) : unit === 'kW' ? kw(value) : `${Math.round(value)}${unit}` };
     });
   }
@@ -507,12 +509,12 @@ function energyPage(app, page, settings) {
         const half = 30 * 60000;
         const solar = [];
         for (let t = Math.ceil(now / half) * half; t <= now + DAY; t += half) solar.push([t, round1(sun(t))]);
-        return { buyNow: cents(s.forecast), sellNow: s.feed_in ? cents(s.feed_in) : null, buy: bars(s.forecast), sell: s.feed_in ? bars(s.feed_in) : [], solar, now: Math.floor(now / half) * half };
+        return { buyNow: cents(s.now || s.forecast), sellNow: s.feed_in ? cents(s.feed_in) : null, buy: bars(s.forecast), sell: s.feed_in ? bars(s.feed_in) : [], solar, now: Math.floor(now / half) * half };
       },
       draw({ buyNow, sellNow, buy, sell, solar, now }) {
         const s = settings.prices;
         const out = [h('h2', {}, 'Prices'), h('div', { class: 'en-pair' },
-          figure(app, s.now, buyNow == null ? missing(s.forecast) : money(buyNow), 'buy now, per kWh'),
+          figure(app, s.now, buyNow == null ? missing(s.now || s.forecast) : money(buyNow), 'buy now, per kWh'),
           s.feed_in ? figure(app, s.feed_in, sellNow == null ? missing(s.feed_in) : money(sellNow), 'feed-in now, per kWh') : null)];
         if (buy.length || sell.length) {
           const H = 210;
@@ -595,11 +597,12 @@ function energyPage(app, page, settings) {
   const panel = h('section', { class: 'card en-panel' });
   const advice = app.config.advice ? adviceLine(app, { full: true, cls: 'card adv-card' }) : null;
   let shown = '';
+  const panelHeld = pressGuard(panel);
   function drawPanel() {
     const tab = TABS[state.tab];
     const values = tab.ready() ? tab.read() : null;
     const id = JSON.stringify([state.tab, values]);
-    if (id === shown) return;
+    if (id === shown || panelHeld()) return;
     shown = id;
     const groups = [];
     for (const el of values ? tab.draw(values).filter(Boolean) : [h('p', { class: 'en-empty mute' }, 'Not set up')]) {

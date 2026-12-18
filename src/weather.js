@@ -135,6 +135,7 @@ function weatherPage(app, page, settings) {
   let daily = [];
   let hourly = [];
   let hourlyFailed = false;
+  let forecastStamp = 0; // goes up when either forecast is fetched, so a redraw needn't compare them whole
   let picked = 0; // days from today
   let radarChoice = null; // null: open when there is any chance of rain today; otherwise true or false as tapped
 
@@ -142,9 +143,9 @@ function weatherPage(app, page, settings) {
     const result = await app.hass.callService('weather', 'get_forecasts', { type }, { entity_id: id }, false, true);
     return result.response[id]?.forecast || [];
   };
-  const dailyPoll = poller(app, async () => { daily = await fetch(dailyFrom(), 'daily'); draw(); return true; }, 30 * 60000, 60000);
+  const dailyPoll = poller(app, async () => { daily = await fetch(dailyFrom(), 'daily'); forecastStamp++; draw(); return true; }, 30 * 60000, 60000);
   const hourlyPoll = poller(app, async () => {
-    try { hourly = await fetch(hourlyFrom(), 'hourly'); hourlyFailed = false; } catch (err) { console.warn('Tablet Dashboard:', err); hourlyFailed = true; }
+    try { hourly = await fetch(hourlyFrom(), 'hourly'); hourlyFailed = false; forecastStamp++; } catch (err) { console.warn('Tablet Dashboard:', err); hourlyFailed = true; }
     draw();
     return !hourlyFailed;
   }, 30 * 60000, 5 * 60000);
@@ -284,7 +285,7 @@ function weatherPage(app, page, settings) {
   function drawHours(days) {
     const now = Date.now();
     const today = picked === 0;
-    const from = today ? Math.floor(now / HOUR) * HOUR : midnight(now, picked);
+    const from = today ? hourStart(now) : midnight(now, picked);
     const to = from + DAY;
     const day = days.find((d) => d.away === picked);
     setText(hoursTitle, today ? 'Next 24 hours' : `${DAYS[new Date(from).getDay()]} ${new Date(from).getDate()}, by the hour`);
@@ -406,7 +407,7 @@ function weatherPage(app, page, settings) {
       setAttr(fold, 'aria-label', open ? 'Fold away the rain radar' : 'Show the rain radar');
       setText(foldText, open ? 'Hide' : 'Radar');
     }
-    const key = JSON.stringify([midnight(now), Math.floor(now / HOUR), picked, daily, hourly, hourlyFailed]);
+    const key = JSON.stringify([midnight(now), hourStart(now), picked, forecastStamp, hourlyFailed]);
     if (key === drawnDays) return;
     drawnDays = key;
     drawDays(days);

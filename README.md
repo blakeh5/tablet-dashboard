@@ -244,7 +244,7 @@ Every camera plays live at once, each at its own shape and never cropped: the pa
           - binary_sensor.example_driveway_vehicle
           - { entity: binary_sensor.example_driveway_crossing, name: Line crossed }   # names it yourself
         card: { type: custom:webrtc-camera, entity: camera.example_driveway }       # optional: another card for the video
-    door:                                 # optional: a button in the header, any tile
+    door:                                 # optional: a button in the header, any tile; it always takes two taps
       name: Garage door
       confirm: true
       tap: { action: cover.close_cover, target: { entity_id: cover.example } }
@@ -283,7 +283,7 @@ Uses the power sensors, pictures and weather from the Home settings. **Play day*
     prices: { now: sensor.general_price, forecast: sensor.general_forecast, feed_in: sensor.feed_in_forecast, retailer: Example, buy: 45, sell: 1 }   # Amber sensors; rates in cents
 ```
 The tabs:
-- **Solar**: power now beside today's total, today's total as a bar inside the day's forecast with a mark where the forecast says it should be by now, and how far ahead or behind that is. The next six days are a bar chart, tomorrow's bar widest and each later day narrower, coloured green over 40 kWh, yellow 20 to 40 and orange under 20, with dashed lines at 20 and 40. **Arrays** opens each array's power now and a chart of today; an array with a `power` sensor shows kW, otherwise its own reading. Arrays without recorded statistics are drawn from their state history.
+- **Solar**: power now beside today's total, today's total as a bar inside the day's forecast with a mark where the forecast says it should be by now, and how far ahead or behind that is. The next six days are a bar chart, tomorrow's bar widest and each later day narrower, coloured green over 40 kWh, yellow 20 to 40 and orange under 20, with dashed lines at 20 and 40. **Arrays** opens each array's power now and a chart of today; an array with a `power` sensor, or a reading in W, shows kW; otherwise its own reading. Arrays without recorded statistics are drawn from their state history.
 - **Battery**: the margin above the reserve (the advice sensor's `margin_kwh` when there is one, else `margin`) beside the charge now. The chart shows the actual level solid and the forecast dotted (the advice sensor's `forecast` series when it has one, else the card's own), up to the advice's `takeover_at` or 8 am, with lines at 20, 40, 60 and 80%, the reserve shaded and the margin as a band above it. **Past 24 h** shows the whole last day.
 - **Use**: house power now and today's use, today as a smooth half-hourly curve with the last 7 days' average dashed and yesterday faint behind it, and each of the last six days. (`devices` is no longer shown.)
 - **Prices** (a button beside the tabs): buy and feed-in prices (`per_kwh`) for the next 24 hours with the solar forecast behind them, and the retailer's flat rates.

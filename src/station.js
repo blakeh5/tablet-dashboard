@@ -65,7 +65,8 @@ function timeChart({ width, height, from, to, series = [], unit = '', zero = fal
     parts.push(svg('text', { class: 'tchart-y', x: left - 6, y: (y(v) + 5).toFixed(1), 'text-anchor': 'end' }, `${v.toFixed(digits)}${unit}`));
   }
   // A time every 6 hours.
-  const first = Math.ceil(from / (6 * HOUR)) * 6 * HOUR;
+  let first = nextHour(from);
+  while (new Date(first).getHours() % 6) first = hourStart(first + 90 * 60000);
   for (let t = first; t <= to; t += 6 * HOUR) {
     const px = x(t);
     if (px < left + 12 || px > right - 12) continue;
@@ -118,6 +119,7 @@ function stationSheet(app) {
   let past = null; // { entityId: [[at, value]] } plus weather entities as `${id}|${attr}`
   let loadedAt = 0;
   let drawn = '';
+  let chartsDrawn = '';
 
   const source = (src, i) => ({ ...src, colour: src.colour || STATION_COLOURS[i % STATION_COLOURS.length], name: src.name || app.hass?.states[src.weather]?.attributes.friendly_name || `Source ${i + 1}` });
   const sources = () => s.sources.map(source);
@@ -142,7 +144,8 @@ function stationSheet(app) {
       return { text: b ? b.word : '–', id: from.id, deg: b?.deg };
     }
     const n = Number(raw);
-    if (raw == null || raw === '' || !Number.isFinite(n)) return { text: String(raw ?? '–'), id: from.id };
+    if (raw == null || raw === '' || raw === 'unknown') return { text: '–', id: from.id };
+    if (!Number.isFinite(n)) return { text: String(raw), id: from.id };
     const unitKey = { temperature: 'temperature_unit', feels_like: 'temperature_unit', dew_point: 'temperature_unit', wind: 'wind_speed_unit', gust: 'wind_speed_unit', pressure: 'pressure_unit' }[key];
     const unit = from.attr ? state.attributes[unitKey] || m[2] : state.attributes.unit_of_measurement ?? m[2];
     const digits = ['temperature', 'feels_like', 'dew_point', 'rain_today', 'rain', 'pressure'].includes(key) ? 1 : 0;
@@ -159,7 +162,7 @@ function stationSheet(app) {
   const charts = h('div', { class: 'stn-charts' });
   const loadNote = h('span', { class: 'card-note' });
 
-  const close = () => { shade.hidden = true; drawn = ''; poll.stop(); };
+  const close = () => { shade.hidden = true; drawn = ''; chartsDrawn = ''; poll.stop(); };
   const body = h('div', { class: 'stn-body' },
     h('div', { class: 'stn-side' },
       h('section', { class: 'stn-card', 'aria-label': 'Now, from each source' }, h('p', { class: 'think-label' }, 'Now, from each source'), table),
@@ -293,13 +296,15 @@ function stationSheet(app) {
     drawn = key;
     drawTable(list);
     drawToday();
-    drawCharts(list);
+    // The charts change only with a history reload (and the layout), or every 10 minutes to keep up with now.
+    const chartKey = JSON.stringify([loadedAt, Math.floor(Date.now() / 600000), app.stage?.hasAttribute('data-phone')]);
+    if (chartKey !== chartsDrawn) { chartsDrawn = chartKey; drawCharts(list); }
     setText(loadNote, past ? `Updated ${formatTime(new Date(loadedAt))}` : '');
   }
 
   return {
     el: shade,
-    open() { shade.hidden = false; drawn = ''; body.scrollTop = 0; update(); poll.start(); },
+    open() { shade.hidden = false; drawn = ''; chartsDrawn = ''; body.scrollTop = 0; update(); poll.start(); },
     close,
     update,
   };

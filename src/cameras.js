@@ -25,7 +25,19 @@ function camKind(hass, detect) {
   return CAM_KINDS.find(([word]) => words.includes(word))?.[1] || 'Movement';
 }
 
+// About when Home Assistant last started: the oldest "last changed" of all its entities, as every
+// entity gets that time at a start. Worked out once a minute.
+let camStart = { at: 0, worked: 0 };
+function camHaStart(hass) {
+  if (Date.now() - camStart.worked < 60000) return camStart.at;
+  let oldest = Infinity;
+  for (const st of Object.values(hass.states)) { const t = Date.parse(st.last_changed); if (t < oldest) oldest = t; }
+  camStart = { at: Number.isFinite(oldest) ? oldest : 0, worked: Date.now() };
+  return camStart.at;
+}
+
 // When a detection last started: now if it is on, otherwise when it last changed (when it ended).
+// An "off" that only dates from Home Assistant starting up isn't movement, so it doesn't count.
 function camLastSeen(hass, cams) {
   let best = null;
   for (const cam of cams) for (const d of camDetects(cam)) {
@@ -33,6 +45,7 @@ function camLastSeen(hass, cams) {
     if (!st || st.state === 'unavailable' || !st.last_changed) continue;
     const at = st.state === 'on' ? Date.now() : Date.parse(st.last_changed);
     if (st.state !== 'on' && st.state !== 'off') continue;
+    if (st.state === 'off' && at - camHaStart(hass) < 120000) continue;
     if (!best || at > best.at) best = { at, cam };
   }
   return best;
@@ -227,19 +240,24 @@ function camView(app, cam, seconds, onShape, player) {
     if (!note.hidden) setText(note, bad || (taken ? `Picture from ${formatTime(new Date(taken))}` : 'No picture yet'));
   }
 
+  // With the screen off or the app in the background, the live video stops; it starts again when seen.
+  function goLive() { tries = 0; startLive(); clearInterval(watch); watch = setInterval(check, 2000); }
+  function seen() {
+    if (!on) return;
+    if (document.hidden) { clearInterval(watch); dropLive(); } else goLive();
+  }
+
   return {
     el,
     update,
     start() {
       if (on) return;
       on = true;
-      tries = 0;
       poll.start();
-      startLive();
-      clearInterval(watch);
-      watch = setInterval(check, 2000);
+      document.addEventListener('visibilitychange', seen);
+      if (!document.hidden) goLive();
     },
-    stop() { on = false; poll.stop(); clearInterval(watch); dropLive(); },
+    stop() { on = false; poll.stop(); clearInterval(watch); document.removeEventListener('visibilitychange', seen); dropLive(); },
   };
 }
 
@@ -453,7 +471,7 @@ function camerasPage(app, page, settings) {
   }
 
   // ---- Header: garage door and alarm
-  const door = settings.door ? createTile(app, settings.door, 'fav') : null;
+  const door = settings.door ? createTile(app, { confirm: true, ...settings.door }, 'fav') : null; // always two taps
   const alarm = typeof settings.alarm === 'string' ? settings.alarm : null;
   const alarmState = h('span', { class: 'cam-alarm-state' });
   let disarmAsk = 0;

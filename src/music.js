@@ -234,16 +234,16 @@ function musicPage(app, page, settings) {
   }
 
   // Starts something on a side: the side that plays, or else the one last picked.
-  async function startOn(side, item) {
+  async function startOn(side, item, choice) { // choice: the speakers just picked, when known
     if (!item.uri) item = (await findByName(item.name)) || item;
     if (!item.uri) { app.toast(`Couldn't find ${item.name}`); return false; }
     let ok = false;
     if (side === 'ma') {
-      const set = new Set([...maChoice()].filter((id) => !problem(app.hass, id)));
+      const set = new Set([...(choice || maChoice())].filter((id) => !problem(app.hass, id)));
       if (!set.size) { app.toast('Tick a speaker first'); return false; }
       ok = await maStart(item, set);
     } else {
-      const target = echoChoice();
+      const target = choice || echoChoice();
       if (!target) { app.toast('Pick an Echo or a group first'); return false; }
       ok = await spStart(item, target);
     }
@@ -295,7 +295,7 @@ function musicPage(app, page, settings) {
       else if (now.side === 'sp') await send('media_player.media_pause', spotify).catch(() => {});
       if (ask.to === 'ma') save('ma', [...ask.set]); else save('echo', ask.target.source);
       save('side', ask.to);
-      if (item) await startOn(ask.to, item);
+      if (item) await startOn(ask.to, item, ask.to === 'ma' ? ask.set : ask.target); // the speakers just picked, not the ones still playing
       else app.toast(`Pick a playlist to start it on ${ask.name}`);
     });
   }
@@ -472,6 +472,7 @@ function musicPage(app, page, settings) {
     let rest = tracks.list;
     const at = info?.title ? rest.findIndex((t) => t.name === info.title) : -1;
     if (at >= 0) rest = rest.slice(at + 1);
+    else if (info?.title) rest = []; // the song playing isn't in this list, so the list is old
     if (now.side === 'ma' && queueNext) return [queueNext, ...rest.filter((t) => t.name !== queueNext.name)];
     return rest;
   }

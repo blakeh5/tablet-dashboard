@@ -223,7 +223,7 @@ function thinkingChart(app, s, data, from, to, onMark) {
   }
   // Now, and the hours.
   parts.push(svg('path', { d: `M${x(to).toFixed(1)} 0V${barY + 10}`, class: 'think-now' }));
-  for (let t = Math.ceil(from / (3 * HOUR)) * 3 * HOUR; t <= to; t += 3 * HOUR) {
+  for (let t = threeHourly(from); t <= to; t += 3 * HOUR) {
     if (x(to) - x(t) < 30) continue;
     parts.push(svg('text', { x: x(t).toFixed(1), y: barY + 34, class: 'en-axis', 'text-anchor': 'middle' }, shortHour(t)));
   }
@@ -279,6 +279,7 @@ function thinkingSheet(app) {
 
   // Home Assistant's history: readings since midnight (or the last 12 hours, if longer) for the chart,
   // and every copy of the log over the last 24 hours for the list.
+  let fullCopy = null;
   async function load() {
     const end = Date.now();
     const from = Math.min(midnight(end), end - THINK_HOURS * HOUR);
@@ -289,7 +290,12 @@ function thinkingSheet(app) {
       type: 'history/history_during_period', start_time: new Date(attrs ? listFrom : from).toISOString(), end_time: new Date(end).toISOString(),
       entity_ids: ids, minimal_response: !attrs, no_attributes: !attrs, significant_changes_only: false,
     }) : Promise.resolve({}));
-    const [a, b] = await Promise.all([ask(plain, false), ask(full, true)]);
+    // The log's 24 hours of copies are large, so they are asked for again only when the log or the
+    // advice has changed, or every 10 minutes; the readings for the chart come every minute.
+    const stamp = JSON.stringify(full.map((id) => app.hass.states[id]?.last_updated));
+    const fresh = !fullCopy || stamp !== fullCopy.stamp || end - fullCopy.at > 10 * 60000;
+    const [a, b] = await Promise.all([ask(plain, false), fresh ? ask(full, true) : Promise.resolve(fullCopy.b)]);
+    if (fresh) fullCopy = { stamp, at: end, b };
     const changes = (id, read = (x) => x.s) => (a[id] || b[id] || []).map((x) => [(x.lu ?? x.lc) * 1000, read(x)]);
     const number = (x) => { const n = Number(x.s); return Number.isFinite(n) ? n : null; };
     const entries = new Map();

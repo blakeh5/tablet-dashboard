@@ -95,6 +95,7 @@ function housePanel(app, settings, ...extra) {
   }, 30 * 60000);
 
   let drawnDays = '';
+  let drawnNow = '';
   function update() {
     const time = new Date();
     const look = scene.update();
@@ -106,7 +107,11 @@ function housePanel(app, settings, ...extra) {
     const words = look.night && look.condition === 'sunny' ? 'clear' : WEATHER[look.condition]?.[1] || '';
     // Outside humidity only when it is outside the comfortable range.
     const wet = humidNote(outsideHumidity(app.hass, settings), app.config.humidity_range);
-    now.replaceChildren(h('b', {}, degreesNow == null ? '–' : `${Math.round(degreesNow)}°`), ` ${words}`, wet ? h('span', { class: 'wx-humid', 'data-tone': wet.tone }, wet.text) : '');
+    const nowKey = JSON.stringify([degreesNow == null ? null : Math.round(degreesNow), words, wet]);
+    if (nowKey !== drawnNow) { // only when it changes: the screen updates many times a second
+      drawnNow = nowKey;
+      now.replaceChildren(h('b', {}, degreesNow == null ? '–' : `${Math.round(degreesNow)}°`), ` ${words}`, wet ? h('span', { class: 'wx-humid', 'data-tone': wet.tone }, wet.text) : '');
+    }
     const list = weatherDays(forecast, time);
     const key = JSON.stringify(list);
     if (key !== drawnDays) {
@@ -158,7 +163,10 @@ function noticesRow(app, notices) {
   async function press(n) {
     const now = asking.get(n.entity);
     if (!now) { asking.set(n.entity, 'ask'); later(n.entity, ASK_MS); }
-    else if (now === 'ask') { asking.set(n.entity, 'undo'); later(n.entity, UNDO_MS); turn(n, false); }
+    else if (now === 'ask') {
+      asking.set(n.entity, 'undo'); later(n.entity, UNDO_MS); draw();
+      if (!(await turn(n, false))) { clearTimeout(timers.get(n.entity)); asking.delete(n.entity); } // didn't clear: no Undo
+    }
     else { clearTimeout(timers.get(n.entity)); asking.delete(n.entity); turn(n, true); }
     draw();
   }
@@ -276,7 +284,7 @@ function airconCard(app, settings) {
     setAttr(power, 'aria-label', running || bad ? 'Turn off AC' : 'Turn on AC');
     setAttr(card.el, 'data-on', running);
     for (const f of floors) {
-      const values = f.ids.map((id) => numberOf(hass, id)).filter((v) => v != null);
+      const values = f.ids.map((id) => numberOf(hass, id)).filter((v) => v != null && v !== 0); // 0: a sensor that lost its value
       setText(f.el, `${f.name} ${degrees(values.length ? values.reduce((a, b) => a + b, 0) / values.length : null)}`);
     }
     setText(card.note, bad || '');
@@ -349,7 +357,7 @@ function musicCard(app, settings) {
     busy = false;
     update();
   }, playIcon);
-  const next = pushButton({ class: 'round disc', 'aria-label': 'Next' }, () => call(current(), 'media_next_track'), solidIcon(NEXT));
+  const next = pushButton({ class: 'round disc', 'aria-label': 'Next' }, () => { const p = current(); if (p) call(p, 'media_next_track'); }, solidIcon(NEXT)); // nothing playing: nothing to skip
   const card = linkCard(app, 'music', 'Music', 'music');
   card.el.append(h('span', { class: 'art' }, icon(PAGES.find((p) => p.id === 'music').icon, 36), picture), h('div', { class: 'music-text' }, card.head, line, where), play, next);
 
@@ -399,8 +407,8 @@ function splitEvent(summary, people) {
       return { who: [...new Set(who)], what: what.charAt(0).toUpperCase() + what.slice(1) };
     }
   }
-  // Titles that start with names but no colon: "Grace - Team reveal" and "Grace/Paige – Training" lose the
-  // names and the dash; "Paige voltage meet the team" keeps its whole title. Only the people's own names count.
+  // Titles that start with names but no colon: "Alex - Team reveal" and "Alex/Sam – Training" lose the
+  // names and the dash; "Sam swim meet" keeps its whole title. Only the people's own names count.
   if (names.length && summary) {
     const name = names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
     const lead = new RegExp(`^((?:${name})(?:\\s*(?:[/,&+]|\\band\\b)\\s*(?:${name}))*)(?:\\s*[-–—]\\s*|\\s+)(\\S.*)$`, 'is').exec(summary.trim());
@@ -472,16 +480,23 @@ function calendarCard(app, settings, extras = []) {
     const stamp = app.hass.states[id]?.last_updated;
     if (seen !== undefined && stamp !== seen) poll.now();
     seen = stamp ?? null;
-    const next = upcoming(events).slice(0, 6);
+    // Worked out again only when the events or the minute change, not on every screen update.
+    const minute = Math.floor(Date.now() / 60000);
+    if (events !== soonFor || minute !== soonAt) { soonFor = events; soonAt = minute; soon = upcoming(events).slice(0, 6); }
+    const next = soon;
     const key = JSON.stringify([events === null, failed, next.map((e) => [e.day, e.time, e.summary])]);
     if (key !== drawn) {
       drawn = key;
       setText(card.note, failed ? (events ? 'Not updating' : UNAVAILABLE) : '');
       list.replaceChildren(...(next.length ? next.map(row) : [h('p', { class: 'mute' }, events ? 'No events in the next 4 weeks' : failed ? '' : 'Loading')]));
       room = -1;
+      fit();
     }
-    fit();
   }
+  let soon = [];
+  let soonFor;
+  let soonAt = -1;
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => fit()).observe(list); // the card changing size
 
   // Only whole events show: any that would be cut off at the bottom are left out.
   let room = -1;
@@ -563,7 +578,7 @@ function doorCard(app, settings) {
   const alarmText = h('span', {});
   const alarmButton = h('button', { class: 'alarm', type: 'button', onclick: () => app.open('cameras') }, h('span', {}, 'Alarm'), alarmText);
   holdHistory(alarmButton, alarm);
-  const door = settings.door ? createTile(app, settings.door, 'fav') : null;
+  const door = settings.door ? createTile(app, { confirm: true, ...settings.door }, 'fav') : null; // always two taps
 
   function update() {
     if (live) { live.hass = app.hass; taken = Date.now(); }

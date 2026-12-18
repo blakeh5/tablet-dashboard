@@ -43,6 +43,7 @@ function airBar(app, label, { read, send, enabled, max = 100, step = 5, show = (
   let wanted = null;
   let timer = 0;
   let dragging = false;
+  let start = null; // where the finger went down, to tell a drag along the bar from a scroll past it
   const at = (e) => {
     const box = el.getBoundingClientRect();
     return Math.max(0, Math.min(max, Math.round(((e.clientX - box.left) / box.width) * (max / step)) * step));
@@ -52,15 +53,25 @@ function airBar(app, label, { read, send, enabled, max = 100, step = 5, show = (
   el.addEventListener('pointerdown', (e) => {
     if (!enabled()) return;
     dragging = true;
-    el.setPointerCapture?.(e.pointerId);
+    start = { x: e.clientX, y: e.clientY, along: false };
     clearTimeout(timer);
     wanted = at(e);
     haptic(app.host);
     update();
   });
-  el.addEventListener('pointermove', (e) => { if (dragging) { wanted = at(e); update(); } });
-  el.addEventListener('pointerup', () => { if (dragging) { dragging = false; go(); } });
-  el.addEventListener('pointercancel', () => { dragging = false; wanted = null; update(); });
+  const drop = () => { dragging = false; start = null; wanted = null; update(); };
+  el.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const dx = Math.abs(e.clientX - start.x);
+    const dy = Math.abs(e.clientY - start.y);
+    // Up or down first: a scroll of the page, not a change. Nothing is sent.
+    if (!start.along && dy > 10 && dy > dx) return drop();
+    if (!start.along && dx > 6) { start.along = true; el.setPointerCapture?.(e.pointerId); }
+    wanted = at(e);
+    update();
+  });
+  el.addEventListener('pointerup', () => { if (dragging) { dragging = false; start = null; go(); } });
+  el.addEventListener('pointercancel', drop);
   el.addEventListener('keydown', (e) => {
     const by = { ArrowRight: step, ArrowUp: step, ArrowLeft: -step, ArrowDown: -step }[e.key];
     if (!by || !enabled()) return;
@@ -216,7 +227,8 @@ function airconPage(app, page, settings) {
     const plan = attrs?.plan;
     if (!plan) return '';
     const what = plan.mode === 'off' || !plan.mode ? 'the AC off'
-      : plan.mode === 'cool' ? `to cool to ${plan.setpoint}°` : plan.mode === 'heat' ? `to heat to ${plan.setpoint}°` : `the AC on ${MODES[plan.mode] || plan.mode}`;
+      : plan.mode === 'cool' ? (plan.setpoint != null ? `to cool to ${plan.setpoint}°` : 'to cool')
+        : plan.mode === 'heat' ? (plan.setpoint != null ? `to heat to ${plan.setpoint}°` : 'to heat') : `the AC on ${MODES[plan.mode] || plan.mode}`;
     const why = plan.reason ? `: ${plan.reason}` : '';
     const energy = attrs.energy;
     const battery = energy?.proj_pct != null ? `, with the battery at ${Math.round(energy.proj_pct)}% by ${energy.proj_at || 'sunset'}` : '';

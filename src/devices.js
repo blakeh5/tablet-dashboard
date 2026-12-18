@@ -1,7 +1,7 @@
 // The Devices page, shown only to the people it names: the IT cupboard (the Pi's processor, temperature and
 // memory, and the cupboard's own sensor) with the last 24 hours, and how much energy each plug-in appliance uses.
 // Settings, under pages.devices:
-//   users:      who sees it, by name ("Blake") or user ID. Without it, only Home Assistant's owner does.
+//   users:      who sees it, by name ("Alex") or user ID. Without it, only Home Assistant's owner does.
 //   it:         readings, each { name, entity, warn? }: warn is a level that turns the reading orange.
 //   appliances: each { name, power, energy }: a power sensor (W) and an energy meter that counts up (kWh).
 
@@ -58,11 +58,12 @@ function devicesPage(app, page, settings) {
   }, 5 * 60000, 60000);
 
   let drawnIt = '';
+  const itHeld = pressGuard(itRows);
   function drawIt() {
     if (!itCard) return;
     const { hass } = app;
     const key = JSON.stringify([itLoaded, phone(), readings.map((r) => hass.states[r.entity]?.state)]);
-    if (key === drawnIt) return;
+    if (key === drawnIt || itHeld()) return;
     drawnIt = key;
     const to = itLoaded || Date.now();
     itRows.replaceChildren(...readings.map((r) => {
@@ -132,11 +133,13 @@ function devicesPage(app, page, settings) {
   }
 
   let drawnUse = '';
+  const useHeld = pressGuard(useRows);
+  let useDay = 0;
   function drawUse() {
     if (!useCard) return;
     const { hass } = app;
     const key = JSON.stringify([useLoaded, phone(), appliances.map((a) => [hass.states[a.power]?.state, hass.states[a.energy]?.state])]);
-    if (key === drawnUse) return;
+    if (key === drawnUse || useHeld()) return;
     drawnUse = key;
     const list = appliances.map((a) => {
       const off = (!a.power || problem(hass, a.power)) && (!a.energy || problem(hass, a.energy));
@@ -171,7 +174,12 @@ function devicesPage(app, page, settings) {
   const empty = !itCard && !useCard ? h('div', { class: 'empty' }, icon(page.icon, 44), 'Add "it" or "appliances" under devices in the settings') : null;
   return {
     el: h('section', { class: 'page devices', 'aria-label': page.name }, itCard, useCard, empty),
-    update() { drawIt(); drawUse(); },
+    update() {
+      // A new day: today's figures start again, so ask for them once.
+      const day = midnight(Date.now());
+      if (useLoaded && midnight(useLoaded) !== day && useDay !== day) { useDay = day; usePoll.now(); }
+      drawIt(); drawUse();
+    },
     show() { itPoll.start(); usePoll.start(); },
     hide() { itPoll.stop(); usePoll.stop(); },
   };

@@ -31,7 +31,10 @@ const styles = new WeakMap();
 function setStyle(el, name, value) {
   let last = styles.get(el);
   if (!last) styles.set(el, last = {});
-  if (last[name] !== value) { last[name] = value; el.style[name] = value; }
+  if (last[name] === value) return;
+  last[name] = value;
+  // A custom property such as --own can only be set this way.
+  if (name.startsWith('--')) { if (value) el.style.setProperty(name, value); else el.style.removeProperty(name); } else el.style[name] = value;
 }
 
 // Choices kept on this device. If storage is blocked they last until the page reloads.
@@ -50,6 +53,22 @@ const store = {
 function formatTime(date) {
   const hour = date.getHours();
   return `${hour % 12 || 12}:${String(date.getMinutes()).padStart(2, '0')} ${hour < 12 ? 'am' : 'pm'}`;
+}
+
+// The start of the hour on this device's clock, and the next one. Not whole hours of world time: in a
+// half-hour time zone (Adelaide is 10:30 ahead) those fall at half past.
+function hourStart(time) { const d = new Date(time); d.setMinutes(0, 0, 0); return d.getTime(); }
+function nextHour(time) { const t = hourStart(time); return t < time ? hourStart(t + 90 * 60000) : t; }
+function threeHourly(time) { let t = nextHour(time); while (new Date(t).getHours() % 3) t = hourStart(t + 90 * 60000); return t; }
+
+// True while a finger or the mouse is down inside `el`: a list that is drawn again on each new reading
+// waits until it is let go, so a tap or a hold on one of its rows isn't lost.
+function pressGuard(el) {
+  let down = false;
+  const up = () => { down = false; };
+  el.addEventListener('pointerdown', () => { down = true; });
+  for (const kind of ['pointerup', 'pointercancel']) window.addEventListener(kind, up, true);
+  return () => down;
 }
 
 const DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -87,18 +106,31 @@ function poller(app, job, every, retry = 15000) {
 function createStepper({ read, limits, send, changed, wait }) {
   let wanted = null;
   let timer = 0;
+  let after = null; // once sent: { was, sent }, so the real value takes over as soon as it moves
   return {
-    value: () => wanted ?? read(),
+    value() {
+      if (after && wanted != null) {
+        const real = read();
+        if (real === after.sent || real !== after.was) { wanted = null; after = null; clearTimeout(timer); timer = 0; }
+      }
+      return wanted ?? read();
+    },
     press(by) {
       const [min, max] = limits();
-      wanted = Math.max(min, Math.min(max, (wanted ?? read()) + by));
+      const base = wanted ?? read();
+      // Nothing to step from (no reading yet): sending a guess could set the device to its lowest.
+      if (base == null || !Number.isFinite(base) || !Number.isFinite(min) || !Number.isFinite(max)) return;
+      wanted = Math.max(min, Math.min(max, base + by));
+      after = null;
       clearTimeout(timer);
       timer = setTimeout(async () => {
         const sent = wanted;
+        const was = read();
         const mine = timer;
         const ok = await send(sent);
         if (timer !== mine) return;
-        timer = setTimeout(() => { wanted = null; timer = 0; changed(); }, ok ? 8000 : 0);
+        after = ok ? { was, sent } : null;
+        timer = setTimeout(() => { wanted = null; after = null; timer = 0; changed(); }, ok ? 8000 : 0);
       }, wait);
       changed();
     },

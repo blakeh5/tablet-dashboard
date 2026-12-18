@@ -27,8 +27,9 @@ function phoneAway(config, host = location.hostname) {
   if (list('away_hosts').includes(name) || name.endsWith('nabu.casa')) return true;
   const local = !name || name === 'localhost' || !name.includes('.') && !name.includes(':')
     || /\.(local|lan|home|internal|localdomain|home\.arpa)$/.test(name)
-    || /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(name)
-    || /^(::1$|fe80:|fd|fc)/.test(name);
+    // Private addresses: four numbers only (not a name like 10.example.com), and IPv6 only with colons.
+    || /^\d+\.\d+\.\d+\.\d+$/.test(name) && /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(name)
+    || name.includes(':') && /^(::1$|fe80:|fd|fc)/.test(name);
   return !local;
 }
 
@@ -205,6 +206,7 @@ const phWhen = (at) => formatTime(new Date(at));
 function phMovement(app, cams, onChange) {
   let events = [];
   let loaded = 0;
+  let askedFor = 0;
   const lastOn = {};
   const detects = cams.flatMap((cam) => asList(cam.detect).map((d) => (typeof d === 'string' ? { entity: d } : d)).map((d) => ({ ...d, cam })));
   const startOfDay = () => new Date(new Date().setHours(0, 0, 0, 0)).getTime();
@@ -244,7 +246,9 @@ function phMovement(app, cams, onChange) {
       added = true;
     }
     if (added) { events.sort((a, b) => b.at - a.at); onChange(); }
-    if (loaded && loaded < startOfDay()) poll.now?.();
+    // A new day: ask once for today's list (not on every update while that answer is on its way).
+    const day = startOfDay();
+    if (loaded && loaded < day && askedFor !== day) { askedFor = day; poll.now?.(); }
   }
   return { list: () => events, loaded: () => loaded, has: detects.length > 0, watch, start: () => poll.start(), stop: () => poll.stop() };
 }
@@ -402,11 +406,12 @@ function phoneHome(app, page, settings) {
         const level = numberOf(hass, energy.battery);
         bar.style.width = `${Math.max(0, Math.min(100, level ?? 0))}%`;
         setText(pct, level == null ? '–' : `${Math.round(level)}%`);
-        const buy = kilowatts(hass, energy.buy) ?? 0;
-        const sell = kilowatts(hass, energy.sell) ?? 0;
+        const buy = kilowatts(hass, energy.buy);
+        const sell = kilowatts(hass, energy.sell);
         setText(figs[0].value, kw(kilowatts(hass, energy.solar)));
         setText(figs[1].value, kw(kilowatts(hass, energy.load)));
-        setText(figs[2].value, sell > 0.05 ? `${kw(sell)} out` : buy > 0.05 ? `${kw(buy)} in` : '0 kW');
+        // Neither reading: say so, rather than showing a quiet 0 kW.
+        setText(figs[2].value, buy == null && sell == null ? '–' : (sell ?? 0) > 0.05 ? `${kw(sell)} out` : (buy ?? 0) > 0.05 ? `${kw(buy)} in` : '0 kW');
         if (app.config.advice) {
           const now = adviceNow(app);
           paintPill(advice, now.title, now.tone, now.colour);
@@ -537,10 +542,12 @@ function phoneCameras(app, page, settings) {
   });
 
   function floodButton(cam) {
+    let busy = false; // a second tap while the first is on its way would turn it straight back
     const el = h('button', { class: 'cam-flood ph-flood', type: 'button', 'aria-label': `${cam.name || 'Camera'} floodlight`, onclick: async () => {
-      if (!app.connected || problem(app.hass, cam.floodlight)) return;
+      if (busy || !app.connected || problem(app.hass, cam.floodlight)) return;
+      busy = true;
       const on = app.hass.states[cam.floodlight].state === 'on';
-      await runFor(app, 'Floodlight', [{ action: `light.turn_${on ? 'off' : 'on'}`, target: { entity_id: cam.floodlight } }]);
+      try { await runFor(app, 'Floodlight', [{ action: `light.turn_${on ? 'off' : 'on'}`, target: { entity_id: cam.floodlight } }]); } finally { busy = false; }
     } }, icon(CAM_FLOOD, 24));
     holdHistory(el, cam.floodlight);
     return {
@@ -593,7 +600,7 @@ function phoneCameras(app, page, settings) {
   let logKey = '';
   function drawLog() {
     const rows = moves.list().slice(0, 30);
-    const key = JSON.stringify([moves.loaded() > 0, rows.map((e) => [e.cam.entity, e.kind, e.at])]);
+    const key = JSON.stringify([moves.loaded() > 0, Math.floor(Date.now() / 60000), rows.map((e) => [e.cam.entity, e.kind, e.at])]); // the minute: the "ago" times move on
     if (key === logKey) return;
     logKey = key;
     setText(log.word, rows.length ? String(moves.list().length) : '');
@@ -614,6 +621,7 @@ function phoneCameras(app, page, settings) {
     live?.flood?.update();
     door?.update();
     moves.watch();
+    drawLog();
   }
 
   return {
@@ -832,10 +840,12 @@ function phoneEnergy(app, page, settings) {
     setText(solar.small, settings.solar_today && numberOf(hass, settings.solar_today) != null ? `${kwh(round1(numberOf(hass, settings.solar_today)))} so far` : '');
     fill(solar, (sun ?? 0) / PH_SOLAR_FULL * 100, 'good');
     const level = numberOf(hass, source.battery);
-    const charge = kilowatts(hass, source.charge) ?? 0;
-    const discharge = kilowatts(hass, source.discharge) ?? 0;
+    const chargeNow = kilowatts(hass, source.charge);
+    const dischargeNow = kilowatts(hass, source.discharge);
+    const charge = chargeNow ?? 0;
+    const discharge = dischargeNow ?? 0;
     setText(battery.value, level == null ? problem(hass, source.battery) || '–' : `${Math.round(level)}%`);
-    setText(battery.small, charge > 0.05 ? `Charging ${kw(charge)}` : discharge > 0.05 ? `Using ${kw(discharge)}` : 'Resting');
+    setText(battery.small, chargeNow == null && dischargeNow == null ? '' : charge > 0.05 ? `Charging ${kw(charge)}` : discharge > 0.05 ? `Using ${kw(discharge)}` : 'Resting');
     fill(battery, level ?? 0, 'good');
     const load = kilowatts(hass, source.load);
     const acId = home.aircon?.entity;
@@ -844,12 +854,15 @@ function phoneEnergy(app, page, settings) {
     const used = numberOf(hass, settings.today?.house);
     setText(house.small, acOn ? `Air con ${(AIR_DOING[hass.states[acId].state] || 'on').toLowerCase()}` : used == null ? '' : `${kwh(round1(used))} today`);
     fill(house, (load ?? 0) / PH_HOUSE_FULL * 100, 'good');
-    const buy = kilowatts(hass, source.buy) ?? 0;
-    const sell = kilowatts(hass, source.sell) ?? 0;
+    const buyNow = kilowatts(hass, source.buy);
+    const sellNow = kilowatts(hass, source.sell);
+    const gridLost = buyNow == null && sellNow == null;
+    const buy = buyNow ?? 0;
+    const sell = sellNow ?? 0;
     const selling = sell > 0.05;
     const buying = !selling && buy > 0.05;
-    setText(grid.value, kw(selling ? sell : buying ? buy : 0));
-    setText(grid.small, selling ? 'Selling to the grid' : buying ? 'Buying from the grid' : 'Not buying or selling');
+    setText(grid.value, gridLost ? problem(hass, source.buy) || '–' : kw(selling ? sell : buying ? buy : 0));
+    setText(grid.small, gridLost ? '' : selling ? 'Selling to the grid' : buying ? 'Buying from the grid' : 'Not buying or selling');
     fill(grid, (selling ? sell : buy) / PH_HOUSE_FULL * 100, selling ? 'good' : buying ? 'low' : '');
     drawFlows();
     drawChart();
@@ -957,7 +970,7 @@ function phoneWeather(app, page, settings) {
 
   function drawHours(points) {
     const now = Date.now();
-    const from = Math.floor(now / PH_HOUR) * PH_HOUR;
+    const from = hourStart(now);
     const to = from + 24 * PH_HOUR;
     const inside = points.filter((p) => p.t != null && p.at >= from - 3 * PH_HOUR && p.at <= to + 3 * PH_HOUR);
     if (inside.filter((p) => p.at >= from && p.at <= to).length < 2) {
