@@ -123,18 +123,14 @@ function housePanel(app, settings, ...extra) {
     advice?.update();
   }
   const el = h('section', { class: 'scene compact', 'aria-label': 'House' }, scene.el, outside, left, advice?.el, weather, ...extra);
-  // Who's home sits in the sky under the advice pill, or beside it when the picture is too short for that.
+  // Who's home: a 2 x 2 box in the sky, to the right of the time, advice and weather.
   const people = extra.find((x) => x.classList?.contains('people'));
   function placePeople() {
     if (!people || people.hidden || !el.clientHeight) return;
-    const above = advice && !advice.el.hidden && advice.el.offsetHeight ? advice.el : left;
-    const below = above.offsetTop + above.offsetHeight + 8;
-    const floor = weather.hidden ? el.clientHeight - 10 : weather.offsetTop - 8;
-    const tall = people.offsetHeight;
-    const under = floor - below >= tall || above === left;
-    setStyle(people, 'top', `${under ? below : above.offsetTop + (above.offsetHeight - tall) / 2}px`);
-    setStyle(people, 'left', `${under ? 12 : above.offsetLeft + above.offsetWidth + 10}px`);
-    setAttr(people, 'data-beside', !under);
+    const edge = (x) => (x && !x.hidden && x.offsetWidth ? x.offsetLeft + x.offsetWidth : 0);
+    const textRight = Math.max(...[...left.children].map((c) => left.offsetLeft + c.offsetLeft + c.offsetWidth));
+    setStyle(people, 'left', `${Math.max(textRight, edge(advice?.el), edge(weather)) + 14}px`);
+    setStyle(people, 'top', `${Math.max(8, (el.clientHeight - people.offsetHeight) / 2)}px`);
   }
   if (people && typeof ResizeObserver === 'function') {
     const watch = new ResizeObserver(() => placePeople());

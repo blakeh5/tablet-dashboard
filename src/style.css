@@ -141,15 +141,14 @@ button.energy-label:active:not([aria-disabled=true]){transform:translate(-50%,-5
 .notice-icon svg{stroke-width:2.1}
 .notice-chip[data-mode=ask]{box-shadow:inset 0 0 0 3px #162231}
 .notice-chip[data-mode=undo]{background:var(--raise);color:var(--ink);box-shadow:none}
-/* Who's home, on the house picture: a glass pill each, face then name and place. */
-.people{position:absolute;left:12px;top:126px;z-index:1;display:flex;gap:6px;pointer-events:none}
-.person{pointer-events:auto;height:46px;padding:0 12px 0 5px;border-radius:23px;background:var(--glass);display:grid;grid-template-columns:auto auto;grid-template-rows:auto auto;column-gap:8px;align-content:center;text-align:left;font-size:13px;line-height:1.1;color:var(--mute);min-width:0}
-.person .face{grid-row:1/3}
-.person b{color:var(--ink);font-size:15px;align-self:end}
-.person .place{max-width:7em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;align-self:start}
-.face{position:relative;width:36px;height:36px;border-radius:50%;overflow:hidden;display:grid;place-items:center;color:#162231;font-size:16px;font-weight:700;box-shadow:0 0 0 2px var(--line)}
+/* Who's home, on the house picture: a 2 x 2 box of faces, name and place under each. */
+.people{position:absolute;left:300px;top:10px;z-index:1;display:grid;grid-template-columns:repeat(2,84px);gap:6px 4px;padding:8px 6px;border-radius:16px;background:var(--glass);pointer-events:none}
+.person{pointer-events:auto;padding:0;background:none;display:flex;flex-direction:column;align-items:center;gap:1px;font-size:13px;line-height:1.15;color:var(--mute);min-width:0}
+.person b{color:var(--ink);font-size:15px;margin-top:3px}
+.person .place{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.face{position:relative;width:44px;height:44px;border-radius:50%;overflow:hidden;display:grid;place-items:center;color:#162231;font-size:19px;font-weight:700;box-shadow:0 0 0 2px var(--line)}
 .face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-.person[data-home=true] .face{box-shadow:0 0 0 2.5px var(--good)}
+.person[data-home=true] .face{box-shadow:0 0 0 3px var(--good)}
 
 .halves{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;height:200px;flex:none}
 .half{transition:box-shadow .2s}
