@@ -126,6 +126,9 @@ button.energy-label:active:not([aria-disabled=true]){transform:translate(-50%,-5
 .stage[data-theme=dark] .wx-humid[data-tone=dry]{color:#f2a65e}
 .plan-humid[data-tone=wet]{color:#1f6cb8}
 .plan-humid[data-tone=dry]{color:#b55d0c}
+.plan-fan{position:absolute;left:4px;top:4px;display:flex;align-items:center;gap:2px;background:rgba(255,255,255,.9);color:#1d6b52;border-radius:9px;padding:1px 5px 1px 3px;font-size:13px;font-weight:700;line-height:1.2}
+.plan-fan[hidden]{display:none}
+.plan-fan .fan-icon{width:14px;height:14px}
 .plan-room[data-lit=true]::after{content:"";position:absolute;right:5px;top:5px;width:14px;height:14px;border-radius:50%;background:#ffd34d;box-shadow:0 0 12px 5px rgba(255,211,77,.7)}
 .plan-box.plain{display:flex;flex-wrap:wrap;gap:6px;padding:28px 6px 6px;background:var(--raise);width:340px}
 .plan-box.plain .plan-room{position:relative;overflow:hidden;flex:1 1 90px;min-height:60px;background:var(--card)}
@@ -638,12 +641,14 @@ button.en-bar,button.en-row,button.en-figure,.en-open{width:100%}
 .air-bar[aria-disabled=true]{cursor:default;opacity:.5}
 .air-room[data-on=false] .air-bar i{opacity:.25}
 .air-room[data-on=false] .air-bar span{color:var(--mute)}
-.air-fan{height:34px}
-.air-fan i{background:#a5dcc8}
-.stage[data-theme=dark] .air-fan i{background:#2f8a6c}
-.air-fan span{font-size:15px}
-.air-room[data-on=false] .air-fan i{opacity:1}
-.air-room[data-on=false] .air-fan span{color:inherit}
+.air-fan{display:grid;grid-template-columns:44px 1fr 44px;align-items:center;gap:6px;height:40px}
+.air-fan b{display:flex;align-items:center;justify-content:center;gap:6px;font-size:17px;color:var(--mute);white-space:nowrap}
+.air-fan[data-on=true] b{color:inherit}
+.air-fan .fan-icon{width:18px;height:18px}
+.air-fan[data-on=true] .fan-icon{color:#2f8a6c}
+.stage[data-theme=dark] .air-fan[data-on=true] .fan-icon{color:#5fc9a2}
+.fan-step{height:40px;border-radius:11px;background:var(--card);font-size:24px;font-weight:500;padding:0;line-height:1}
+.fan-step[aria-disabled=true]{opacity:.35;cursor:default}
 .air-room-foot{display:flex;justify-content:space-between;align-items:center;gap:6px;min-height:30px;font-size:14px;color:var(--mute)}
 .air-room-foot em{font-style:normal;text-align:right;line-height:1.1}
 .air-group{border-radius:14px;background:var(--raise);padding:8px 10px;display:flex;flex-direction:column;gap:6px}

@@ -42,6 +42,21 @@ function roomTemperature(hass, room) {
   return t == null || t === 0 ? null : t;
 }
 
+// A ceiling fan's speed, 0 when its power flag is off, null with no reading.
+function fanSpeed(hass, f) {
+  if (!f) return null;
+  if (f.power && hass.states[f.power]?.state === 'off') return 0;
+  const n = numberOf(hass, f.speed);
+  return n == null ? null : Math.max(0, Math.round(n));
+}
+
+// A small ceiling fan: three blades round a hub.
+function fanIcon() {
+  return svg('svg', { class: 'fan-icon', viewBox: '0 0 24 24', fill: 'currentColor', 'aria-hidden': 'true' },
+    [0, 120, 240].map((a) => svg('path', { d: 'M12 12c-1.2-2.6-1-6.4 1.2-8.4 1.6-1.4 3.6-.6 3.4 1.3-.2 2.4-2.1 4.7-4.6 7.1z', transform: `rotate(${a} 12 12)` })),
+    svg('circle', { cx: 12, cy: 12, r: 2 }));
+}
+
 function planRoom(app, room, options) {
   const temp = h('span', { class: 'plan-temp' });
   const humid = h('span', { class: 'plan-humid' });
@@ -50,6 +65,10 @@ function planRoom(app, room, options) {
   const el = h('button', { class: 'plan-room', type: 'button', 'aria-label': room.name, onclick: () => (options.tap ? options.tap(room) : app.open(options.open || 'aircon')) },
     svg('svg', { class: 'plan-outline', viewBox: '0 0 100 100', preserveAspectRatio: 'none', 'aria-hidden': 'true' }, edge),
     h('span', { class: 'plan-name' }, room.name), temp, humid);
+  // A room whose ceiling fan is on shows a fan and its speed in the top left corner.
+  const fanNum = h('span', {});
+  const fanTag = room.fan ? h('span', { class: 'plan-fan', hidden: '' }, fanIcon(), fanNum) : null;
+  if (fanTag) el.append(fanTag);
   const shape = options.placed ? roomShape(room.plan) : null;
   if (shape) {
     // The button covers the room's bounds and is cut to its shape, so the outline sits just inside the walls.
@@ -83,6 +102,12 @@ function planRoom(app, room, options) {
       setAttr(el, 'data-off', off);
       setAttr(el, 'data-look', look?.word || '');
       setAttr(el, 'data-lit', asList(room.lights).some((id) => hass.states[id]?.state === 'on'));
+      if (fanTag) {
+        const speed = fanSpeed(hass, room.fan);
+        fanTag.hidden = !(speed > 0);
+        setText(fanNum, speed > 0 ? String(speed) : '');
+        setAttr(el, 'aria-label', speed > 0 ? `${room.name}, fan ${speed}` : room.name);
+      }
     },
   };
 }

@@ -35,7 +35,7 @@ function airPending(changed) {
 }
 
 // A bar to drag or tap for an airflow percentage, in steps of 5. It is sent when the finger lifts.
-// A drag bar from 0 to `max` in steps of `step`: a damper's airflow in %, or a ceiling fan's speed.
+// A drag bar from 0 to `max` in steps of `step`: a damper's airflow in %.
 function airBar(app, label, { read, send, enabled, max = 100, step = 5, show = (v) => `${v}%`, off = 'Off', what = 'airflow' }) {
   const fill = h('i', {});
   const text = h('span', {});
@@ -91,31 +91,44 @@ function airBar(app, label, { read, send, enabled, max = 100, step = 5, show = (
   return { el, update, busy: () => wanted != null };
 }
 
-// A room's ceiling fan as a bar from off to 6. It goes through Smart AC's own fan script (which turns a
-// fan on, sets its direction and its speed), then marks the fan as set by hand, so Smart AC leaves it alone
-// until it hands the fans back in the morning.
+// A room's ceiling fan: its speed between a − and a + button, off at 0. It goes through Smart AC's own fan
+// script (which turns a fan on, sets its direction and its speed), then marks the fan as set by hand, so
+// Smart AC leaves it alone until it hands the fans back in the morning. Two quick taps send one change.
 //   fan: { speed: input_number.x, room: master, manual: input_boolean.y, power: input_boolean.z }
-function fanBar(app, room) {
+function fanSteps(app, room) {
   const f = room.fan;
   const most = f.max ?? 6;
-  const read = () => {
-    const { hass } = app;
-    if (f.power && hass.states[f.power]?.state === 'off') return 0;
-    const n = numberOf(hass, f.speed);
-    return n == null ? null : Math.round(n);
-  };
-  const bar = airBar(app, `${room.name} fan`, {
-    read, max: most, step: 1, show: (v) => `Fan ${v}`, off: 'Fan off', what: 'speed',
-    enabled: () => app.connected && !problem(app.hass, f.speed),
+  const ok = () => app.connected && !problem(app.hass, f.speed);
+  const step = createStepper({
+    read: () => fanSpeed(app.hass, f),
+    limits: () => [0, most],
     send: (speed) => {
       const steps = f.set ? asList(f.set).map((s) => ({ ...s, data: { ...(s.data || {}), speed } }))
         : [{ action: 'script.smart_ac_set_fan', data: { room: f.room, speed } }];
       if (f.manual) steps.push({ action: 'input_boolean.turn_on', target: { entity_id: f.manual } });
-      runFor(app, `${room.name} fan`, steps);
+      return runFor(app, `${room.name} fan`, steps);
     },
+    changed: () => update(), wait: 900,
   });
-  bar.el.classList.add('air-fan');
-  return { el: bar.el, update: () => bar.update(), byHand: () => Boolean(f.manual) && app.hass.states[f.manual]?.state === 'on' };
+  // At either end a press does nothing, so a tap on − at off never sends.
+  const press = (by) => {
+    const v = step.value();
+    if (!ok() || v == null || (by < 0 && v <= 0) || (by > 0 && v >= most)) return;
+    haptic(app.host);
+    step.press(by);
+  };
+  const text = h('span', { 'aria-live': 'polite' });
+  const slower = pushButton({ class: 'fan-step', 'aria-label': `${room.name} fan slower` }, () => press(-1), '−');
+  const faster = pushButton({ class: 'fan-step', 'aria-label': `${room.name} fan faster` }, () => press(1), '+');
+  const el = h('div', { class: 'air-fan', role: 'group', 'aria-label': `${room.name} ceiling fan` }, slower, h('b', {}, fanIcon(), text), faster);
+  function update() {
+    const v = step.value();
+    setText(text, v == null ? '–' : v === 0 ? 'Off' : String(v));
+    setAttr(el, 'data-on', v > 0);
+    setAttr(slower, 'aria-disabled', !ok() || v == null || v <= 0);
+    setAttr(faster, 'aria-disabled', !ok() || v == null || v >= most);
+  }
+  return { el, update, byHand: () => Boolean(f.manual) && app.hass.states[f.manual]?.state === 'on' };
 }
 
 // Humidity worth a mention: outside the comfortable range, [low, high] in %, 30 to 60 unless set.
@@ -265,7 +278,7 @@ function airconPage(app, page, settings) {
         runFor(app, room.name, steps);
       },
     });
-    const fan = room.fan ? fanBar(app, room) : null;
+    const fan = room.fan ? fanSteps(app, room) : null;
     const el = h('div', { class: 'air-room' }, h('div', { class: 'air-room-top' }, h('b', {}, room.name), temp), bar.el, fan?.el, h('div', { class: 'air-room-foot' }, note));
     function update() {
       const { hass } = app;
