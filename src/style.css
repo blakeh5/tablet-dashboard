@@ -1076,7 +1076,7 @@ button.ph-card:active:not([aria-disabled=true]){transform:scale(.99)}
 .ph-dayh{margin:12px 0 2px;font-size:14px;font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.03em}
 .ph-dayh:first-child{margin-top:0}
 .ph-nothing{padding:4px 0;font-size:14px}
-.ph-music{position:static;width:auto;height:64px}
+.ph-music{position:relative;width:auto;height:64px}
 /* Cameras */
 .ph-viewer{padding:0;overflow:hidden}
 .ph-cam-frame{position:relative;background:#000;aspect-ratio:16/9;max-height:70vh}
