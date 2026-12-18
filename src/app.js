@@ -25,7 +25,7 @@ class DashboardApp {
   }
 
   draw() {
-    this.nav = PAGES.map((page) => {
+    this.nav = PAGES.filter((page) => !page.menu).map((page) => {
       const status = h('span', { class: 'nav-status' });
       const el = h('button', { class: 'nav', type: 'button', onclick: () => { haptic(this.host); this.open(page.id); } }, icon(page.icon), h('span', { class: 'nav-name' }, page.name), status);
       holdHistory(el, () => statusEntity(this.hass, this.config.pages[page.id]?.status));
@@ -58,7 +58,7 @@ class DashboardApp {
     button.addEventListener('pointerdown', () => {
       held = false;
       cancel();
-      timer = setTimeout(() => { held = true; haptic(this.host); this.options.hidden = false; }, 700);
+      timer = setTimeout(() => { held = true; haptic(this.host); this.showMenuPages(); this.options.hidden = false; }, 700);
     });
     for (const type of ['pointerup', 'pointerleave', 'pointercancel']) button.addEventListener(type, cancel);
     button.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -94,14 +94,24 @@ class DashboardApp {
     });
     layoutLabel();
     const close = () => { this.options.hidden = true; };
+    // Pages without a side button (Devices), each shown only to those it allows.
+    this.menuPages = PAGES.filter((p) => p.menu).map((page) => {
+      const el = h('button', { type: 'button', hidden: '', onclick: () => { close(); this.open(page.id); } }, page.name);
+      return { page, el };
+    });
     const sheet = h('div', { class: 'sheet', role: 'dialog', 'aria-label': 'Options' },
-      h('h2', {}, 'Options'), vibration, layout,
+      h('h2', {}, 'Options'), this.menuPages.map((m) => m.el), vibration, layout,
       h('button', { type: 'button', onclick: () => location.reload() }, 'Reload'),
       h('button', { type: 'button', onclick: () => { close(); this.onExit(); } }, 'Show Home Assistant menu'),
       h('button', { type: 'button', class: 'strong', onclick: close }, 'Close'),
       h('p', {}, 'History: tap a figure, or hold a button.'),
       h('p', {}, `Version ${VERSION}`));
     return h('div', { class: 'shade', hidden: '', onclick: (e) => { if (e.target === e.currentTarget) close(); } }, sheet);
+  }
+
+  // Devices and any other page without a side button: in Options, for those it allows.
+  showMenuPages() {
+    for (const m of this.menuPages || []) m.el.hidden = m.page.allowed?.(this) === false;
   }
 
   start() {
@@ -156,6 +166,7 @@ class DashboardApp {
       setText(n.status, statusText(this.hass, this.config.pages[n.page.id]?.status));
       if (n.page.allowed) n.el.hidden = !n.page.allowed(this);
     }
+    this.showMenuPages();
     if (this.page && PAGES.find((p) => p.id === this.page)?.allowed?.(this) === false) this.open('home');
     this.built[this.page]?.update();
     this.advice?.update();
