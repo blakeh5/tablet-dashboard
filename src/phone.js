@@ -1053,7 +1053,7 @@ function phoneWeather(app, page, settings) {
 // ---- More: the other pages, and the garage door
 
 function phoneMore(app, page) {
-  const items = ['calendar', 'weather', 'lights', 'music', 'devices'].map((id) => {
+  const items = ['calendar', 'weather', 'lights', 'music'].map((id) => {
     const p = PHONE_PAGES.find((x) => x.id === id);
     const state = h('span', {});
     const el = h('button', { class: 'ph-more-item', type: 'button', onclick: () => { if (el.getAttribute('aria-disabled') !== 'true') app.open(id); } }, icon(p.icon, 26), h('b', {}, p.name), state);
@@ -1068,7 +1068,6 @@ function phoneMore(app, page) {
       h('p', { class: 'ph-note' }, `Hold the ${THEMES[app.theme]} button at the top for options. Version ${VERSION}.`)),
     update() {
       for (const i of items) {
-        if (i.id === 'devices') i.el.hidden = !devicesAllowed(app);
         const off = i.id === 'music' && app.away;
         setAttr(i.el, 'aria-disabled', off);
         setText(i.state, off ? 'Only at home' : statusText(app.hass, app.config.pages[i.id]?.status) || '');

@@ -91,6 +91,7 @@ Every part is optional. A part without settings says "Not set up".
     comfort: [20, 24]                     # on target between these (the default); one number means 2 degrees either side
     notices:                              # chips shown while the entity is on
       - { name: Green bin, entity: input_boolean.example, colour: '#7fd28f' }
+      - { name: Vacuum today, entity: input_boolean.example_2, icon: robot_vacuum }   # icon: robot_vacuum, bin or any mdi: icon
     where: { Alex: person.alex }          # people and where they are; else Calendar's `where`
     aircon:
       entity: climate.example
@@ -107,12 +108,13 @@ Every part is optional. A part without settings says "Not set up".
     calendar: calendar.example
     camera: camera.example
     camera_seconds: 10
+    camera_ratio: 1.333                   # optional: the camera's width over height; else taken from its pictures
     camera_card: { type: custom:webrtc-camera, entity: camera.example }   # optional: another card for the live video
     alarm: true                           # optional: show the alarm button under the camera
     door: { name: Garage door, confirm: true, tap: { action: button.press, target: { entity_id: button.example } } }
 ```
 
-The front door card plays the `camera`'s live video through Home Assistant's own picture card in live view, laid over a still picture that refreshes every `camera_seconds` until the video is up. To use another card for the video, give its settings as `camera_card` (for example `{ type: custom:webrtc-camera, entity: camera.example }` from the WebRTC Camera integration). Set `camera_live: false` to show only the stills. The alarm button under the picture shows only with `alarm: true`, and uses the Cameras page's `alarm` (or its side button's alarm entity).
+The front door card plays the `camera`'s live video through Home Assistant's own picture card in live view, laid over a still picture that refreshes every `camera_seconds` until the video is up. To use another card for the video, give its settings as `camera_card` (for example `{ type: custom:webrtc-camera, entity: camera.example }` from the WebRTC Camera integration). Set `camera_live: false` to show only the stills. The picture's box takes the camera's own shape (from its pictures, or `camera_ratio`), so there are no bars above or below the video. The alarm button under the picture shows only with `alarm: true`, and uses the Cameras page's `alarm` (or its side button's alarm entity).
 
 The music card only shows while one of the `players` is playing, as a small card under the calendar (the calendar shows fewer events to make room). It has the song, the speaker, Pause and Next; a tap anywhere else on it opens the Music page. It stays for a minute after Pause is tapped on it. `start` is accepted but not shown.
 
@@ -120,7 +122,7 @@ The house picture shows the time, the advice and the weather: now, then today's 
 
 **Inside** shows each room's temperature on its floor's plan. A room's `plan` is either a box (left, top, width and height, in % of the `view`) or, for a room that isn't a rectangle, a list of its corners, each `[x, y]` in % of the `view`. `view` is the part of the picture to show (left, top, width and height, in % of the picture; the whole picture if left out). Rooms without a `plan`, or a floor without a picture, show as a plain list. A room's temperature comes from its own `temperature` sensor only: a room without one, or with one reading 0, shows no temperature and no outline. Each room's outline says how it sits against the `comfort` band (20 to 24 degrees unless set): a thin, faint green inside it (on target), then orange above it and blue below it, a little darker and thicker the further out, strongest from 4 degrees out. A room with any of its `lights` on is marked. A room with a `humidity` sensor shows Humid or Dry under its temperature when the humidity is outside `humidity_range`. Tap a room for the Air con page, hold it for the temperature history.
 
-**Notices** sit at the top of the calendar card while their entity is on. Tap once and it asks to clear it, tap again to turn the entity off, and Undo turns it back on for 10 seconds. **People** sit under the notices, with their picture from the person entity and where they are (Home, a zone name, or Out). Tap a person for their details.
+**Notices** sit at the top of the calendar card while their entity is on. Tap once and it asks to clear it, tap again to turn the entity off, and Undo turns it back on for 10 seconds. A notice can have an `icon`: `robot_vacuum` or `bin` (drawn by the card), or any Home Assistant icon such as `mdi:robot-vacuum`. **People** sit on the house picture under the advice (or beside it when the picture is too short), each with their picture from the person entity and where they are (Home, a zone name, or Out). Tap a person for their details.
 
 The air con card has a power button at the top right for the air con itself, and the whole card has a green outline while the air con runs. Its bottom row is a Smart AC box with its state (In control, Paused until, or Off) and its own Pause or Resume button. The box has a green outline while Smart AC is in control and amber while it is paused. Tap its words for Smart AC thinking.
 
@@ -355,7 +357,7 @@ Now playing and Up next on the left; Play on and the library on the right. Music
 **Up next:** on Music Assistant, the next song, then the playlist's songs in order; on the Echos, the playlist's songs in order, as Spotify doesn't share its queue. The corner button on Now playing opens full screen.
 
 ### Devices
-A page for the person who looks after the house: the IT cupboard and how much energy each plug-in appliance uses. It shows only for the people in `users` (by name or user ID), or, without it, only for Home Assistant's owner; everyone else never sees its side button or its More tile on the phone.
+A page for the person who looks after the house: the IT cupboard and how much energy each plug-in appliance uses. It shows only for the people in `users` (by name or user ID), or, without it, only for Home Assistant's owner; It has no side button: hold the Auto/Light/Dark button and choose **Devices** in Options (on the phone too). Everyone else never sees it there.
 ```yaml
   devices:
     users: [Alex]

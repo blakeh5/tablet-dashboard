@@ -21,6 +21,7 @@ function checkHome(home, fail) {
     if (plan && (!plan.picture || (plan.view && !isBox(plan.view)))) fail(`home: plans "${floor}" needs a "picture", and its "view" must be four numbers`);
   }
   if (home.notices && (!Array.isArray(home.notices) || home.notices.some((n) => !n?.name || !n.entity))) fail('home: "notices" must be a list, each with a "name" and "entity"');
+  for (const n of asList(home.notices)) if (n?.icon != null && (typeof n.icon !== 'string' || !(NOTICE_ICONS[n.icon] || /^[a-z]+:\S+$/.test(n.icon)))) fail(`home: notice "${n.name}": "icon" must be ${Object.keys(NOTICE_ICONS).join(', ')} or a Home Assistant icon such as mdi:robot-vacuum`);
   if (home.where && (typeof home.where !== 'object' || Array.isArray(home.where))) fail('home: "where" must give an entity for each name');
   const comfort = home.comfort;
   if (comfort != null && !(typeof comfort === 'number' && comfort > 0) && !(Array.isArray(comfort) && comfort.length === 2 && comfort.every((n) => typeof n === 'number' && n > 0))) fail('home: "comfort" must be a temperature, or two: [low, high]');

@@ -122,9 +122,27 @@ function housePanel(app, settings, ...extra) {
     }
     advice?.update();
   }
+  const el = h('section', { class: 'scene compact', 'aria-label': 'House' }, scene.el, outside, left, advice?.el, weather, ...extra);
+  // Who's home sits in the sky under the advice pill, or beside it when the picture is too short for that.
+  const people = extra.find((x) => x.classList?.contains('people'));
+  function placePeople() {
+    if (!people || people.hidden || !el.clientHeight) return;
+    const above = advice && !advice.el.hidden && advice.el.offsetHeight ? advice.el : left;
+    const below = above.offsetTop + above.offsetHeight + 8;
+    const floor = weather.hidden ? el.clientHeight - 10 : weather.offsetTop - 8;
+    const tall = people.offsetHeight;
+    const under = floor - below >= tall || above === left;
+    setStyle(people, 'top', `${under ? below : above.offsetTop + (above.offsetHeight - tall) / 2}px`);
+    setStyle(people, 'left', `${under ? 12 : above.offsetLeft + above.offsetWidth + 10}px`);
+    setAttr(people, 'data-beside', !under);
+  }
+  if (people && typeof ResizeObserver === 'function') {
+    const watch = new ResizeObserver(() => placePeople());
+    for (const x of [el, people, advice?.el, left, weather]) if (x) watch.observe(x);
+  }
   return {
-    el: h('section', { class: 'scene compact', 'aria-label': 'House' }, scene.el, outside, left, advice?.el, weather, ...extra),
-    update,
+    el,
+    update() { update(); if (people && !people.dataset.placed && el.clientHeight) { people.dataset.placed = '1'; placePeople(); } },
     show() { scene.show(); outlookPoll.start(); },
     hide() { scene.hide(); outlookPoll.stop(); },
   };
@@ -151,6 +169,18 @@ function insideCard(app, settings) {
 
 // ---- Notices and people
 
+// A notice's icon: one of the built-in drawings by name, or any Home Assistant icon ("mdi:robot-vacuum").
+const NOTICE_ICONS = {
+  robot_vacuum: 'M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM12 6.2a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 1 0 0-4.4zM5.2 14.6h13.6',
+  bin: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v6M14 11v6',
+};
+function noticeIcon(name) {
+  if (!name) return null;
+  if (NOTICE_ICONS[name]) return h('span', { class: 'notice-icon' }, icon(NOTICE_ICONS[name], 22));
+  if (/^[a-z]+:/.test(name)) return h('span', { class: 'notice-icon' }, h('ha-icon', { icon: name }));
+  return null;
+}
+
 // A notice shows while its switch is on. One tap asks, a second clears it, and Undo stays for 10 seconds.
 const ASK_MS = 4000;
 const UNDO_MS = 10000;
@@ -171,9 +201,10 @@ function noticesRow(app, notices) {
     draw();
   }
   const chips = notices.map((n) => {
-    const chip = h('button', { class: 'notice-chip', type: 'button', onclick: () => press(n) });
+    const words = h('span', {});
+    const chip = h('button', { class: 'notice-chip', type: 'button', onclick: () => press(n) }, noticeIcon(n.icon), words);
     holdHistory(chip, n.entity);
-    return { n, chip };
+    return { n, chip, words };
   });
   let drawn = '';
   function draw() {
@@ -182,11 +213,11 @@ function noticesRow(app, notices) {
     const key = JSON.stringify(shown.map(({ n }) => [n.entity, asking.get(n.entity) || '']));
     if (key === drawn) return;
     drawn = key;
-    for (const { n, chip } of shown) {
+    for (const { n, chip, words } of shown) {
       const mode = asking.get(n.entity) || '';
       setAttr(chip, 'data-mode', mode);
       setStyle(chip, 'background', mode === 'undo' ? '' : n.colour || '#ffffff');
-      setText(chip, mode === 'ask' ? `Clear ${n.name.toLowerCase()}?` : mode === 'undo' ? `${n.name} cleared. Undo` : n.name);
+      setText(words, mode === 'ask' ? `Clear ${n.name.toLowerCase()}?` : mode === 'undo' ? `${n.name} cleared. Undo` : n.name);
     }
     el.replaceChildren(...shown.map(({ chip }) => chip));
     el.hidden = !shown.length;
@@ -415,7 +446,7 @@ function upcoming(events, now = new Date()) {
   }).filter((e) => e.end > now).sort((a, b) => a.start - b.start);
 }
 
-// `extras` sit between the heading and the events (Home's notices and people).
+// `extras` sit between the heading and the events (Home's notices).
 function calendarCard(app, settings, extras = []) {
   const id = settings.calendar;
   if (!id) return unsetCard(app, 'calendar', 'Calendar', 'calendar');
@@ -529,6 +560,20 @@ function doorCard(app, settings) {
   }
   let shown = false;
 
+  // The box takes the camera's own shape, so the picture fills it with no bars: `camera_ratio` if set,
+  // else the shape of its pictures (remembered for next time), else 4:3 until the first one arrives.
+  const camera = h('button', { class: 'camera', type: 'button', 'aria-label': 'Front door camera, open Cameras', onclick: () => app.open('cameras') }, frame, liveBox, note);
+  const fixed = Number(settings.camera_ratio) || 0;
+  const setRatio = (r) => setStyle(camera, 'aspectRatio', String(Math.round(r * 1000) / 1000));
+  setRatio(fixed || Number(store.get('door-ratio', 0)) || 4 / 3);
+  function shape(img) {
+    if (fixed || !img.naturalWidth || !img.naturalHeight) return;
+    const r = Math.min(2.4, Math.max(0.75, img.naturalWidth / img.naturalHeight));
+    if (Math.abs(r - Number(camera.style.aspectRatio)) < 0.01) return;
+    setRatio(r);
+    store.set('door-ratio', String(Math.round(r * 1000) / 1000));
+  }
+
   // A new still every few seconds, swapped in only once it has arrived.
   const poll = poller(app, async () => {
     const path = app.hass.states[settings.camera]?.attributes.entity_picture;
@@ -541,7 +586,7 @@ function doorCard(app, settings) {
         loader.src = app.hass.hassUrl(`${path}${path.includes('?') ? '&' : '?'}time=${Date.now()}`);
       });
     }
-    if (ok) { frame.replaceChildren(loader); [picture, loader] = [loader, picture]; taken = Date.now(); }
+    if (ok) { shape(loader); frame.replaceChildren(loader); [picture, loader] = [loader, picture]; taken = Date.now(); }
     update();
     return ok;
   }, (settings.camera_seconds ?? 10) * 1000, (settings.camera_seconds ?? 10) * 1000);
@@ -569,7 +614,7 @@ function doorCard(app, settings) {
   }
   return {
     el: h('section', { class: 'card door', 'aria-label': 'Front door' },
-      h('button', { class: 'camera', type: 'button', 'aria-label': 'Front door camera, open Cameras', onclick: () => app.open('cameras') }, frame, liveBox, note),
+      camera,
       h('div', { class: 'door-buttons' }, door?.el, alarm ? alarmButton : null)),
     update,
     show() { shown = true; if (settings.camera) poll.start(); startLive(); },
@@ -582,16 +627,16 @@ function doorCard(app, settings) {
 // Home is the summary of the whole house; each part opens its own page for more.
 function homePage(app, page, settings) {
   const music = musicCard(app, settings);
-  const house = housePanel(app, settings);
+  const people = peopleRow(app, settings.where || app.config.pages.calendar?.where);
+  const house = housePanel(app, settings, people.el);
   const inside = insideCard(app, settings);
   const aircon = airconCard(app, settings);
   const lights = lightsCard(app, settings);
   const notices = noticesRow(app, settings.notices || []);
-  const people = peopleRow(app, settings.where || app.config.pages.calendar?.where);
-  const calendar = calendarCard(app, settings, [notices.el, people.el]);
+  const calendar = calendarCard(app, settings, [notices.el]);
   const door = doorCard(app, settings);
-  // Notices and people come first, so the calendar can then see how much room is left for events.
-  const parts = [house, music, inside, aircon, lights, notices, people, calendar, door];
+  // Notices come first, so the calendar can then see how much room is left for events.
+  const parts = [people, house, music, inside, aircon, lights, notices, calendar, door];
   // While music plays, a small card slides up under the calendar, which shows fewer events to make room.
   // A tap anywhere on it but Pause and Next opens the Music page.
   const el = h('section', { class: 'home', 'aria-label': page.name },
