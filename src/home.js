@@ -316,78 +316,52 @@ function lightsCard(app, settings) {
 
 // ---- Music
 
-// The card is only there while something is playing. It stays a moment between songs,
-// and for a minute after Pause is tapped here, so that can be undone.
-const BETWEEN_SONGS = 10000;
-const AFTER_PAUSE = 60000;
-
+// The card is only there while something is actually playing. Paused or stopped, it goes.
 function musicCard(app, settings) {
   const s = settings.music;
   if (!s) return unsetCard(app, 'music', 'Music', 'music');
-  let last = null; // { player, until }: the one just playing
-  let paused = null; // the same, after Pause was tapped here
-  let timer = 0;
-  function current() {
-    const usable = (p) => !problem(app.hass, p.entity);
-    const playing = s.players.find((p) => usable(p) && ['playing', 'buffering'].includes(app.hass.states[p.entity].state));
-    const now = Date.now();
-    if (playing) {
-      last = { player: playing, until: now + BETWEEN_SONGS };
-      return playing;
-    }
-    return [paused, last].find((held) => held && now < held.until && usable(held.player))?.player || null;
-  }
-  const call = (player, action, data) => runFor(app, player.name, [{ action: `media_player.${action}`, target: { entity_id: player.entity }, data }]);
+  const isPlaying = (p) => !problem(app.hass, p.entity) && ['playing', 'buffering'].includes(app.hass.states[p.entity].state);
+  const current = () => s.players.find(isPlaying) || null;
+  const call = (player, action) => runFor(app, player.name, [{ action: `media_player.${action}`, target: { entity_id: player.entity } }]);
   const picture = h('img', { alt: '', hidden: '' });
   picture.addEventListener('error', () => { picture.hidden = true; });
   const line = h('div', { class: 'one-line' });
   const where = h('div', { class: 'one-line mute' });
-  const playIcon = solidIcon(PLAY);
   let busy = false;
-  const play = pushButton({ class: 'play', 'aria-label': 'Play' }, async () => {
-    if (busy) return;
+  const play = pushButton({ class: 'play', 'aria-label': 'Pause' }, async () => {
     const now = current();
+    if (busy || !now) return;
     busy = true;
     update();
-    if (now) {
-      const resume = app.hass.states[now.entity].state === 'paused';
-      paused = resume ? null : { player: now, until: Date.now() + AFTER_PAUSE };
-      if (!await call(now, resume ? 'media_play' : 'media_pause')) paused = null;
-    }
+    await call(now, 'media_pause');
     busy = false;
     update();
-  }, playIcon);
-  const next = pushButton({ class: 'round disc', 'aria-label': 'Next' }, () => { const p = current(); if (p) call(p, 'media_next_track'); }, solidIcon(NEXT)); // nothing playing: nothing to skip
+  }, solidIcon(PAUSE));
+  const next = pushButton({ class: 'round disc', 'aria-label': 'Next' }, () => { const p = current(); if (p) call(p, 'media_next_track'); }, solidIcon(NEXT));
   const card = linkCard(app, 'music', 'Music', 'music');
   card.el.append(h('span', { class: 'art' }, icon(PAGES.find((p) => p.id === 'music').icon, 36), picture), h('div', { class: 'music-text' }, card.head, line, where), play, next);
 
   function update() {
     const { hass } = app;
     const now = current();
-    clearTimeout(timer);
     card.el.hidden = !now;
     if (!now) return;
     const state = hass.states[now.entity];
-    const playing = ['playing', 'buffering'].includes(state.state);
-    // Look again when the time to stay runs out, as nothing else may change.
-    if (!playing) timer = setTimeout(() => app.update(), Math.max(...[paused, last].map((held) => (held?.until ?? 0) - Date.now()), 0) + 50);
-    const title = state && [state.attributes.media_title, state.attributes.media_artist].filter(Boolean).join(', ');
-    setText(line, busy ? 'Sending' : title || (playing ? 'Playing' : 'Paused'));
-    setText(where, `${now.name}${state.state === 'paused' ? ', paused' : ''}`);
-    const art = state?.attributes.entity_picture;
+    const title = [state.attributes.media_title, state.attributes.media_artist].filter(Boolean).join(', ');
+    setText(line, busy ? 'Sending' : title || 'Playing');
+    setText(where, now.name);
+    const art = state.attributes.entity_picture;
     const url = art ? hass.hassUrl(art) : '';
     if (picture.dataset.url !== url) {
       picture.dataset.url = url;
       picture.hidden = !url;
       if (url) picture.src = url; else picture.removeAttribute('src');
     }
-    setAttr(play, 'aria-label', playing ? 'Pause' : 'Play');
-    setAttr(playIcon.firstChild, 'd', playing ? PAUSE : PLAY);
     setAttr(play, 'aria-disabled', busy || !app.connected);
-    setAttr(next, 'aria-disabled', !app.connected || !playing);
+    setAttr(next, 'aria-disabled', !app.connected);
   }
   card.el.hidden = true;
-  return { el: card.el, update, hide() { clearTimeout(timer); } };
+  return { el: card.el, update };
 }
 
 // ---- Calendar

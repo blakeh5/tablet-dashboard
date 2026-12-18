@@ -171,13 +171,9 @@ with sync_playwright() as p:
     has(card("Music"), "Upstairs"); assert button("Louder").count() == 0  # the small card has only Pause and Next
     button("Next").click(); card("Music").get_by_role("button", name="Pause").click(); page.clock.run_for(50); assert calls() == ["media_player.media_next_track", "media_player.media_pause"]
     stopped = "'media_player.b': st('paused', {volume_level: 0.2, media_title: 'A song'})"
-    push(stopped); has(card("Music"), "paused")
-    button("Play").click(); page.clock.run_for(50); assert calls() == ["media_player.media_play"]
-    push(song); card("Music").get_by_role("button", name="Pause").click(); push(stopped); calls()
-    page.clock.run_for(50_000); assert card("Music").is_visible()
-    page.clock.run_for(11_000); assert card("Music").is_hidden()
-    push(song); push("'media_player.b': st('idle')"); assert card("Music").is_visible()  # between songs
-    page.clock.run_for(11_000); assert card("Music").is_hidden()
+    push(stopped); assert card("Music").is_hidden()  # paused: gone straight away
+    push(song); assert card("Music").is_visible()
+    push("'media_player.b': st('idle')"); assert card("Music").is_hidden()  # stopped: gone too
     push(song)
 
     # History: tap a figure, hold a button. The window is asked for from the card, so Home Assistant hears it
