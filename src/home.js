@@ -72,7 +72,8 @@ function outsideHumidity(hass, settings) {
 }
 
 function housePanel(app, settings, ...extra) {
-  const scene = createScene(app, settings);
+  // No energy lines, inverter or battery on Home's picture: those are on the Energy page.
+  const scene = createScene(app, { ...settings, energy: null });
   const ground = h('div', { class: 'ground' });
   scene.el.insertBefore(ground, scene.house);
   const clock = h('h1', { class: 'clock' });
@@ -123,22 +124,9 @@ function housePanel(app, settings, ...extra) {
     advice?.update();
   }
   const el = h('section', { class: 'scene compact', 'aria-label': 'House' }, scene.el, outside, left, advice?.el, weather, ...extra);
-  // Who's home: a 2 x 2 box in the sky, to the right of the time, advice and weather.
-  const people = extra.find((x) => x.classList?.contains('people'));
-  function placePeople() {
-    if (!people || people.hidden || !el.clientHeight) return;
-    const edge = (x) => (x && !x.hidden && x.offsetWidth ? x.offsetLeft + x.offsetWidth : 0);
-    const textRight = Math.max(...[...left.children].map((c) => left.offsetLeft + c.offsetLeft + c.offsetWidth));
-    setStyle(people, 'left', `${Math.max(textRight, edge(advice?.el), edge(weather)) + 14}px`);
-    setStyle(people, 'top', `${Math.max(8, (el.clientHeight - people.offsetHeight) / 2)}px`);
-  }
-  if (people && typeof ResizeObserver === 'function') {
-    const watch = new ResizeObserver(() => placePeople());
-    for (const x of [el, people, advice?.el, left, weather]) if (x) watch.observe(x);
-  }
   return {
     el,
-    update() { update(); if (people && !people.dataset.placed && el.clientHeight) { people.dataset.placed = '1'; placePeople(); } },
+    update,
     show() { scene.show(); outlookPoll.start(); },
     hide() { scene.hide(); outlookPoll.stop(); },
   };
@@ -249,7 +237,7 @@ function peopleRow(app, where) {
       },
     };
   });
-  const el = h('div', { class: 'people' }, people.map((p) => p.el));
+  const el = h('section', { class: 'card people', 'aria-label': 'People' }, people.map((p) => p.el));
   el.hidden = !people.length;
   return { el, update() { people.forEach((p) => p.update()); } };
 }
@@ -425,6 +413,9 @@ function splitEvent(summary, people) {
   return { who: [], what: summary || 'Untitled' };
 }
 
+// Midnight at the end of the 7 days from today (today and the next 6), as on the Calendar page's week.
+function weekEnd(now = new Date()) { return new Date(now.getFullYear(), now.getMonth(), now.getDate() + 7); }
+
 // Events that haven't finished, soonest first.
 function upcoming(events, now = new Date()) {
   const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
@@ -456,7 +447,7 @@ function calendarCard(app, settings, extras = []) {
 
   const poll = poller(app, async () => {
     try {
-      const result = await app.hass.callService('calendar', 'get_events', { duration: { days: 28 } }, { entity_id: id }, false, true);
+      const result = await app.hass.callService('calendar', 'get_events', { duration: { days: 8 } }, { entity_id: id }, false, true);
       events = result.response[id].events;
       failed = false;
     } catch { failed = true; }
@@ -483,13 +474,13 @@ function calendarCard(app, settings, extras = []) {
     seen = stamp ?? null;
     // Worked out again only when the events or the minute change, not on every screen update.
     const minute = Math.floor(Date.now() / 60000);
-    if (events !== soonFor || minute !== soonAt) { soonFor = events; soonAt = minute; soon = upcoming(events).slice(0, 6); }
+    if (events !== soonFor || minute !== soonAt) { soonFor = events; soonAt = minute; soon = upcoming(events).filter((e) => e.start < weekEnd()).slice(0, 12); }
     const next = soon;
     const key = JSON.stringify([events === null, failed, next.map((e) => [e.day, e.time, e.summary])]);
     if (key !== drawn) {
       drawn = key;
       setText(card.note, failed ? (events ? 'Not updating' : UNAVAILABLE) : '');
-      list.replaceChildren(...(next.length ? next.map(row) : [h('p', { class: 'mute' }, events ? 'No events in the next 4 weeks' : failed ? '' : 'Loading')]));
+      list.replaceChildren(...(next.length ? next.map(row) : [h('p', { class: 'mute' }, events ? 'No events in the next 7 days' : failed ? '' : 'Loading')]));
       room = -1;
       fit();
     }
@@ -624,7 +615,7 @@ function doorCard(app, settings) {
 function homePage(app, page, settings) {
   const music = musicCard(app, settings);
   const people = peopleRow(app, settings.where || app.config.pages.calendar?.where);
-  const house = housePanel(app, settings, people.el);
+  const house = housePanel(app, settings);
   const inside = insideCard(app, settings);
   const aircon = airconCard(app, settings);
   const lights = lightsCard(app, settings);
@@ -636,7 +627,7 @@ function homePage(app, page, settings) {
   // While music plays, a small card slides up under the calendar, which shows fewer events to make room.
   // A tap anywhere on it but Pause and Next opens the Music page.
   const el = h('section', { class: 'home', 'aria-label': page.name },
-    h('div', { class: 'column' }, door.el, calendar.el, music.el),
+    h('div', { class: 'column' }, door.el, people.el, calendar.el, music.el),
     h('div', { class: 'column' }, house.el, inside.el, h('div', { class: 'halves' }, aircon.el, lights.el)));
   return {
     el,
