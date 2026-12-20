@@ -501,7 +501,7 @@ function camerasPage(app, page, settings) {
   let motionOn = false;
   function drawMotion() {
     if (!motionBox) return;
-    const want = motionWanted(app.hass, settings.motion, alarm);
+    const want = motionWanted(app.hass, settings.motion, motionAlarm(settings));
     if (want !== motionOn) {
       motionOn = want;
       motionBox.hidden = !want;

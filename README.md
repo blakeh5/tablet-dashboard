@@ -267,6 +267,7 @@ Each camera's video is the WebRTC Camera card when Home Assistant has it, otherw
 ```yaml
     motion:
       show: armed                         # or always
+      alarm: alarm_control_panel.example  # optional: the alarm to follow; else the page's alarm, else its alarm status line
       recent: 10                          # minutes a room stays amber
       plans:                              # optional: each floor's picture and view; anything left out comes from Home's plans
         down: { view: [9, 11, 80, 73] }
