@@ -5,6 +5,12 @@
 const MOTION_ARMED = ['armed_home', 'armed_away', 'armed_night', 'armed_vacation', 'armed_custom_bypass', 'arming', 'pending', 'triggered'];
 const MOTION_FLOORS = [['down', 'Downstairs'], ['up', 'Upstairs']];
 
+// The alarm the panel follows: motion's own `alarm`, else the Cameras page's `alarm`, else its alarm status line.
+function motionAlarm(settings) {
+  const pick = settings.motion?.alarm || settings.alarm || (settings.status?.type === 'alarm' && settings.status.entity);
+  return typeof pick === 'string' ? pick : null;
+}
+
 // Is the panel wanted now? Only while the alarm is armed, unless `show: always`.
 function motionWanted(hass, motion, alarm) {
   if (!motion) return false;
@@ -84,6 +90,8 @@ function createMotionPlans(app, motion, options = {}) {
     const box = h('div', { class: 'motion-box' }, img, rooms.map((r) => r.el), rooms.map((r) => r.label));
     if (picture.ratio) box.style.aspectRatio = picture.ratio;
     const el = h('div', { class: 'motion-floor' }, box, h('span', { class: 'plan-floor' }, title));
+    // `width` (in % of the card) draws a floor smaller than the card, so both floors can share one scale.
+    if (Number(picture.width) > 0 && Number(picture.width) < 100) el.style.width = `${Number(picture.width)}%`;
     const load = picture.picture ? poller(app, async () => {
       try {
         img.src = await mediaUrl(app, picture.picture);

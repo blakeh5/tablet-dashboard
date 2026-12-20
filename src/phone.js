@@ -617,7 +617,7 @@ function phoneCameras(app, page, settings) {
   const note = away ? h('p', { class: 'ph-note' }, `Pictures refresh every ${seconds} seconds. Tap a camera to watch it live, one at a time.`) : null;
 
   // Motion on the floor plans, at the top while the alarm is armed.
-  const alarmId = typeof settings.alarm === 'string' ? settings.alarm : null;
+  const alarmId = motionAlarm(settings);
   const motion = settings.motion ? createMotionPlans(app, settings.motion, { cls: 'ph-card ph-motion' }) : null;
   const motionEl = motion?.has ? motion.el : null;
   if (motionEl) motionEl.hidden = true;
