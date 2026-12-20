@@ -255,6 +255,45 @@ function phMovement(app, cams, onChange) {
 
 // ---- Home
 
+// The alarm a phone page uses: the Cameras page's `alarm`, else its alarm status line.
+function phCameraAlarm(camSettings) {
+  const pick = camSettings.alarm || (camSettings.status?.type === 'alarm' && camSettings.status.entity);
+  return typeof pick === 'string' ? pick : null;
+}
+
+// The alarm card: its state, Home, Away and Night (two taps each) and Disarm (two taps; Home Assistant's
+// keypad when it needs a code). `extra` goes under it. Null with neither an alarm nor anything extra.
+function phAlarmCard(app, alarm, extra = null) {
+  if (!alarm && !extra) return null;
+  const alarmState = phPill();
+  const arm = (mode) => phConfirm(() => ALARM_TEXT[`armed_${mode}`] || mode, () => runFor(app, 'Alarm', [{ action: `alarm_control_panel.alarm_arm_${mode}`, target: { entity_id: alarm } }]));
+  const arms = alarm ? ['home', 'away', 'night'].map((mode) => ({ mode, ...arm(mode) })) : [];
+  const disarm = alarm ? phConfirm(() => 'Disarm', async () => {
+    if (app.hass.states[alarm].attributes.code_format) return app.openHistory(alarm, 'info');
+    await runFor(app, 'Alarm', [{ action: 'alarm_control_panel.alarm_disarm', target: { entity_id: alarm } }]);
+  }) : null;
+  if (alarm) holdHistory(alarmState, alarm);
+  const el = phCard('ph-alarm',
+    alarm ? phHead('Alarm', alarmState) : null,
+    alarm ? h('div', { class: 'ph-g3 ph-arms' }, arms.map((b) => b.el)) : null,
+    disarm ? h('div', { class: 'ph-disarm' }, disarm.el) : null,
+    extra);
+  return {
+    el,
+    update() {
+      if (!alarm) return;
+      const bad = problem(app.hass, alarm);
+      const state = bad ? '' : app.hass.states[alarm].state;
+      paintPill(alarmState, bad || ALARM_TEXT[state] || state, ['triggered', 'pending'].includes(state) ? 'bad' : state.startsWith('armed') ? 'warn' : 'plain');
+      for (const b of arms) { b.update(); setAttr(b.el, 'aria-pressed', state === `armed_${b.mode}`); setAttr(b.el, 'aria-disabled', Boolean(bad) || !app.connected); }
+      disarm.update();
+      disarm.el.hidden = bad || state === 'disarmed';
+      setAttr(disarm.el, 'aria-disabled', Boolean(bad) || !app.connected);
+    },
+    hide() { arms.forEach((b) => b.stop()); disarm?.stop(); },
+  };
+}
+
 function phoneHome(app, page, settings) {
   const away = app.away;
   const people = app.config.people || {};
@@ -265,39 +304,11 @@ function phoneHome(app, page, settings) {
   if (away) {
     const camSettings = app.config.pages.cameras || {};
     const cams = asList(camSettings.cameras).filter((c) => c?.entity);
-    const alarm = typeof camSettings.alarm === 'string' ? camSettings.alarm : null;
-    const alarmState = phPill();
-    const arm = (mode) => phConfirm(() => ALARM_TEXT[`armed_${mode}`] || mode, () => runFor(app, 'Alarm', [{ action: `alarm_control_panel.alarm_arm_${mode}`, target: { entity_id: alarm } }]));
-    const arms = alarm ? ['home', 'away', 'night'].map((mode) => ({ mode, ...arm(mode) })) : [];
-    const disarm = alarm ? phConfirm(() => 'Disarm', async () => {
-      if (app.hass.states[alarm].attributes.code_format) return app.openHistory(alarm, 'info');
-      await runFor(app, 'Alarm', [{ action: 'alarm_control_panel.alarm_disarm', target: { entity_id: alarm } }]);
-    }) : null;
-    if (alarm) holdHistory(alarmState, alarm);
     const camButtons = cams.map((cam) => h('button', { class: 'ph-btn ph-cam-go', type: 'button', onclick: () => app.openCamera(cam.entity) }, icon(PH_PLAY, 16), cam.name || cam.entity));
     const camFold = cams.length ? phFold('ph-camfold', h('span', { class: 'ph-fold-title' }, icon(CAM_PAGE_ICON, 20), 'Cameras'), h('div', { class: 'ph-g2' }, camButtons)) : null;
-    if (alarm || camFold) {
-      const el = phCard('ph-alarm',
-        alarm ? phHead('Alarm', alarmState) : null,
-        alarm ? h('div', { class: 'ph-g3 ph-arms' }, arms.map((b) => b.el)) : null,
-        disarm ? h('div', { class: 'ph-disarm' }, disarm.el) : null,
-        camFold ? camFold.el : null);
-      if (camFold) camFold.el.classList.add('ph-inner');
-      cards.push(el);
-      parts.push({
-        update() {
-          if (!alarm) return;
-          const bad = problem(app.hass, alarm);
-          const state = bad ? '' : app.hass.states[alarm].state;
-          paintPill(alarmState, bad || ALARM_TEXT[state] || state, ['triggered', 'pending'].includes(state) ? 'bad' : state.startsWith('armed') ? 'warn' : 'plain');
-          for (const b of arms) { b.update(); setAttr(b.el, 'aria-pressed', state === `armed_${b.mode}`); setAttr(b.el, 'aria-disabled', Boolean(bad) || !app.connected); }
-          disarm.update();
-          disarm.el.hidden = bad || state === 'disarmed';
-          setAttr(disarm.el, 'aria-disabled', Boolean(bad) || !app.connected);
-        },
-        hide() { arms.forEach((b) => b.stop()); disarm?.stop(); },
-      });
-    }
+    if (camFold) camFold.el.classList.add('ph-inner');
+    const card = phAlarmCard(app, phCameraAlarm(camSettings), camFold?.el);
+    if (card) { cards.push(card.el); parts.push(card); }
   }
 
   // Air con: the target, what it is doing and the house temperature. Opens to each room.
@@ -618,6 +629,8 @@ function phoneCameras(app, page, settings) {
 
   // Motion on the floor plans, at the top while the alarm is armed.
   const alarmId = motionAlarm(settings);
+  // The alarm at the top of the page, at home and away.
+  const alarmCard = phAlarmCard(app, phCameraAlarm(settings));
   const motion = settings.motion ? createMotionPlans(app, settings.motion, { cls: 'ph-card ph-motion' }) : null;
   const motionEl = motion?.has ? motion.el : null;
   if (motionEl) motionEl.hidden = true;
@@ -637,16 +650,17 @@ function phoneCameras(app, page, settings) {
     moves.watch();
     drawLog();
     drawMotion();
+    alarmCard?.update();
   }
 
   return {
     el: h('section', { class: 'page ph-page ph-cams', 'aria-label': page.name },
-      motionEl,
+      alarmCard?.el, motionEl,
       cams.length ? [note, viewer, h('div', { class: 'ph-thumbs' }, thumbs.map((t) => t.el)), log.el] : h('div', { class: 'ph-card mute' }, 'No cameras set up'),
       doorCard),
     update,
     show() { shown = true; live?.view.start(); drawLive(); moves.start(); drawLog(); if (motionOn) motion.show(); motionTick?.start(); },
-    hide() { shown = false; live?.view.stop(); thumbs.forEach((t) => t.poll.stop()); moves.stop(); door?.stop(); motion?.hide(); motionTick?.stop(); if (away) { picked = null; drawLive(); } },
+    hide() { shown = false; live?.view.stop(); thumbs.forEach((t) => t.poll.stop()); moves.stop(); door?.stop(); alarmCard?.hide(); motion?.hide(); motionTick?.stop(); if (away) { picked = null; drawLive(); } },
     play(entity) { pick(entity); },
   };
 }
