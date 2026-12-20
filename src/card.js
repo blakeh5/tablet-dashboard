@@ -39,6 +39,20 @@ function checkEnergy(energy, fail) {
   if (energy.prices && (!energy.prices.now || !energy.prices.forecast)) fail('energy: "prices" needs "now" and "forecast"');
 }
 
+function checkMotion(motion, fail) {
+  if (typeof motion !== 'object' || Array.isArray(motion)) return fail('cameras: "motion" must have "down" and/or "up" lists of rooms');
+  if (motion.show != null && !['armed', 'always'].includes(motion.show)) fail('cameras: motion "show" must be armed or always');
+  if (motion.recent != null && !(motion.recent > 0)) fail('cameras: motion "recent" must be a number of minutes');
+  for (const floor of ['up', 'down']) {
+    const rooms = motion[floor];
+    if (rooms == null) continue;
+    if (!Array.isArray(rooms) || rooms.some((r) => !r?.name || !asList(r.entity).length)) fail(`cameras: motion "${floor}" must be a list, each with a "name" and "entity"`);
+    else if (rooms.some((r) => !isBox(r.plan) && !isShape(r.plan))) fail(`cameras: motion "${floor}": each room needs a "plan", four numbers (left, top, width and height in %) or a list of corners`);
+    const plan = motion.plans?.[floor];
+    if (plan?.view && !isBox(plan.view)) fail(`cameras: motion plans "${floor}": "view" must be four numbers`);
+  }
+}
+
 function checkWeather(weather, fail) {
   const radar = weather.radar;
   if (radar != null && typeof radar !== 'string' && typeof radar?.type !== 'string') fail('weather: "radar" must be a camera or image entity, or a card\'s settings with its "type"');
@@ -165,6 +179,7 @@ function checkConfig(config) {
       if (page?.holidays && !page.holidays.entity) fail('calendar: "holidays" needs an "entity"');
     }
     if (id === 'energy' && page) checkEnergy(page, fail);
+    if (id === 'cameras' && page?.motion) checkMotion(page.motion, fail);
     if (id === 'weather' && page) checkWeather(page, fail);
     if (id === 'aircon' && page) checkAircon(page, fail);
     if (id === 'cameras' && page) checkCameras(page, fail);

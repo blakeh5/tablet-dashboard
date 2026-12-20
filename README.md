@@ -263,6 +263,21 @@ Each camera's video is the WebRTC Camera card when Home Assistant has it, otherw
 
 **Alarm**: arming sends `alarm_arm_home`, `_away` or `_night`; Disarm asks for a second tap. If the alarm needs a code, Disarm opens Home Assistant's own window with its keypad. Hold the alarm state for its history.
 
+**Motion** (optional): while the alarm is armed, the floor plans sit beside the cameras (at the top of the page on a phone), with each room that has a motion sensor marked: red, pulsing, while it sees movement, then amber for `recent` minutes after (10 unless set), fading as it gets older, with the time on the room. The line by the title says which rooms have movement now, or the latest movement, or Quiet. A room whose sensors can't be read is dashed. Tap a room for its sensor's history. Disarmed, the plans go and the cameras take the space back; `show: always` keeps them.
+```yaml
+    motion:
+      show: armed                         # or always
+      recent: 10                          # minutes a room stays amber
+      plans:                              # optional: each floor's picture and view; anything left out comes from Home's plans
+        down: { view: [9, 11, 80, 73] }
+      down:
+        - { name: Hallway, entity: binary_sensor.example_hallway_motion, plan: [42, 47, 45, 11] }
+        - { name: Living, entity: [binary_sensor.example_a, binary_sensor.example_b], plan: [[9, 2], [37, 2], [37, 60], [2, 60], [2, 26], [9, 26]] }
+      up:
+        - { name: Bedroom, entity: binary_sensor.example_bedroom_motion, plan: [45, 57, 37, 41] }
+```
+A room's `plan` works as on Home (a box, or a list of corners, in % of the view); `entity` is one sensor or a list (the room counts as moving while any is on).
+
 The side button shows the camera and time of the latest movement today (or Quiet) unless the page has a `status` of its own, such as `{ type: alarm, entity: alarm_control_panel.example }`.
 
 ### Energy
