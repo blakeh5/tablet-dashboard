@@ -1,7 +1,8 @@
 // The Cameras page: every camera live at once, each at its own shape and never cropped.
 // Tap one for full screen. A floodlight button sits on each camera that has one, and a
 // Movement tab slides out today's detections, newest first. The garage door (and, once
-// asked for, the alarm) sit in the header.
+// asked for, the alarm) sit in the header. While the alarm is armed, the floor plans show which rooms
+// have movement (see motion.js).
 
 const CAM_FLOOD = 'M9 18h6M10 21h4M8 14a6 6 0 1 1 8 0c-1 1-1 2-1 4H9c0-2 0-3-1-4z';
 const CAM_GAP = 10;
@@ -493,7 +494,24 @@ function camerasPage(app, page, settings) {
   if (alarm) holdHistory(alarmState, alarm);
   const alarmBox = alarm ? h('div', { class: 'cam-alarm', 'aria-label': 'Alarm' }, alarmState, armButtons.map((b) => b.el), disarm) : null;
 
-  const body = h('div', { class: 'cam-body', 'data-open': 'false' }, grid, hasLog ? fold : null, hasLog ? logBox : null);
+  // ---- Motion on the floor plans, beside the cameras while the alarm is armed.
+  const motion = settings.motion ? createMotionPlans(app, settings.motion) : null;
+  if (motion && !motion.has) console.warn('Tablet Dashboard: cameras motion has no rooms with a plan');
+  const motionBox = motion?.has ? h('div', { class: 'cam-motion', hidden: '' }, motion.el) : null;
+  let motionOn = false;
+  function drawMotion() {
+    if (!motionBox) return;
+    const want = motionWanted(app.hass, settings.motion, alarm);
+    if (want !== motionOn) {
+      motionOn = want;
+      motionBox.hidden = !want;
+      if (want && shown) motion.show(); else motion.hide();
+      requestAnimationFrame(layout);
+    }
+    if (want) motion.update();
+  }
+
+  const body = h('div', { class: 'cam-body', 'data-open': 'false' }, grid, motionBox, hasLog ? fold : null, hasLog ? logBox : null);
   const el = h('section', { class: 'page cams', 'aria-label': page.name },
     h('div', { class: 'cam-head' }, h('h1', {}, page.name), h('div', { class: 'cam-head-right' }, alarmBox, door?.el)),
     body, fullEl);
@@ -523,7 +541,10 @@ function camerasPage(app, page, settings) {
       setText(disarm, disarmAsk ? 'Tap again' : 'Disarm');
     }
     if (logOpen) drawLog();
+    drawMotion();
   }
+  // The fading and the "min" times move on with the clock, not only with Home Assistant.
+  const motionTick = motionBox ? poller(app, async () => { drawMotion(); return true; }, 30000) : null;
 
   return {
     el,
@@ -533,6 +554,8 @@ function camerasPage(app, page, settings) {
       if (!full) for (const t of tiles) t.view.start();
       else fullParts?.view.start();
       if (hasLog) historyPoll.start();
+      if (motionOn) motion.show();
+      motionTick?.start();
       requestAnimationFrame(layout);
     },
     hide() {
@@ -540,6 +563,8 @@ function camerasPage(app, page, settings) {
       for (const t of tiles) t.view.stop();
       fullParts?.view.stop();
       historyPoll.stop();
+      motion?.hide();
+      motionTick?.stop();
       door?.stop();
     },
     // Back to the grid with the Movement tab folded, as after a fresh start.

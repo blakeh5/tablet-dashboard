@@ -616,21 +616,37 @@ function phoneCameras(app, page, settings) {
 
   const note = away ? h('p', { class: 'ph-note' }, `Pictures refresh every ${seconds} seconds. Tap a camera to watch it live, one at a time.`) : null;
 
+  // Motion on the floor plans, at the top while the alarm is armed.
+  const alarmId = typeof settings.alarm === 'string' ? settings.alarm : null;
+  const motion = settings.motion ? createMotionPlans(app, settings.motion, { cls: 'ph-card ph-motion' }) : null;
+  const motionEl = motion?.has ? motion.el : null;
+  if (motionEl) motionEl.hidden = true;
+  let motionOn = false;
+  function drawMotion() {
+    if (!motionEl) return;
+    const want = motionWanted(app.hass, settings.motion, alarmId);
+    if (want !== motionOn) { motionOn = want; motionEl.hidden = !want; if (want && shown) motion.show(); else motion.hide(); }
+    if (want) motion.update();
+  }
+  const motionTick = motionEl ? poller(app, async () => { drawMotion(); return true; }, 30000) : null;
+
   function update() {
     live?.view.update();
     live?.flood?.update();
     door?.update();
     moves.watch();
     drawLog();
+    drawMotion();
   }
 
   return {
     el: h('section', { class: 'page ph-page ph-cams', 'aria-label': page.name },
+      motionEl,
       cams.length ? [note, viewer, h('div', { class: 'ph-thumbs' }, thumbs.map((t) => t.el)), log.el] : h('div', { class: 'ph-card mute' }, 'No cameras set up'),
       doorCard),
     update,
-    show() { shown = true; live?.view.start(); drawLive(); moves.start(); drawLog(); },
-    hide() { shown = false; live?.view.stop(); thumbs.forEach((t) => t.poll.stop()); moves.stop(); door?.stop(); if (away) { picked = null; drawLive(); } },
+    show() { shown = true; live?.view.start(); drawLive(); moves.start(); drawLog(); if (motionOn) motion.show(); motionTick?.start(); },
+    hide() { shown = false; live?.view.stop(); thumbs.forEach((t) => t.poll.stop()); moves.stop(); door?.stop(); motion?.hide(); motionTick?.stop(); if (away) { picked = null; drawLive(); } },
     play(entity) { pick(entity); },
   };
 }
