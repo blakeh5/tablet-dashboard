@@ -90,6 +90,8 @@ function createMotionPlans(app, motion, options = {}) {
     const box = h('div', { class: 'motion-box' }, img, rooms.map((r) => r.el), rooms.map((r) => r.label));
     if (picture.ratio) box.style.aspectRatio = picture.ratio;
     const el = h('div', { class: 'motion-floor' }, box, h('span', { class: 'plan-floor' }, title));
+    // `width` (in % of the card) draws a floor smaller than the card, so both floors can share one scale.
+    if (Number(picture.width) > 0 && Number(picture.width) < 100) el.style.width = `${Number(picture.width)}%`;
     const load = picture.picture ? poller(app, async () => {
       try {
         img.src = await mediaUrl(app, picture.picture);

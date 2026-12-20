@@ -271,6 +271,7 @@ Each camera's video is the WebRTC Camera card when Home Assistant has it, otherw
       recent: 10                          # minutes a room stays amber
       plans:                              # optional: each floor's picture and view; anything left out comes from Home's plans
         down: { view: [9, 11, 80, 73] }
+        up: { width: 58 }                 # draw this floor at 58% of the card's width, to match the other floor's scale
       down:
         - { name: Hallway, entity: binary_sensor.example_hallway_motion, plan: [42, 47, 45, 11] }
         - { name: Living, entity: [binary_sensor.example_a, binary_sensor.example_b], plan: [[9, 2], [37, 2], [37, 60], [2, 60], [2, 26], [9, 26]] }
