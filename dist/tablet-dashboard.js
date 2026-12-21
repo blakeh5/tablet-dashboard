@@ -8440,7 +8440,8 @@ function phoneEnergy(app, page, settings) {
     const selling = sell > 0.05;
     const buying = !selling && buy > 0.05;
     setText(grid.value, gridLost ? problem(hass, source.buy) || '–' : kw(selling ? sell : buying ? buy : 0));
-    setText(grid.small, gridLost ? '' : selling ? 'Selling to the grid' : buying ? 'Buying from the grid' : 'Not buying or selling');
+    setText(grid.small, selling ? 'Selling to the grid' : buying ? 'Buying from the grid' : '');
+    grid.small.hidden = !selling && !buying;
     const totals = gridToday(hass, settings.today);
     gridDay.hidden = !totals;
     setText(gridDay, totals);
