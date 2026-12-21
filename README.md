@@ -101,7 +101,7 @@ Every part is optional. A part without settings says "Not set up".
         paused_until: input_datetime.example
         pause: { action: script.pause }   # also run before any change made here
         resume: { action: script.resume }
-        resume_manual: { action: script.resume_manual }   # optional: button to hand back dampers and fans set by hand (dampers need `control`)
+        resume_manual: { action: script.resume_manual }   # optional: hands back dampers and fans set by hand; "Hand back…" shows what Smart AC would do first (reads `plan` and `control`)
     lights: [{ name: Lamp, entity: light.example }]        # tiles, as above; six fit
     music:
       players: [{ name: Living room, entity: media_player.example }]

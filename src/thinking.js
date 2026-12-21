@@ -382,11 +382,11 @@ function thinkingSheet(app) {
     if (!on) out.push(h('div', { class: 'think-flag off' }, h('span', {}, h('b', {}, 'Smart AC is off. '), 'The air con only changes when you change it.')));
     else if (until) {
       out.push(h('div', { class: 'think-flag paused' }, h('span', {}, h('b', {}, `Paused until ${formatTime(until)}. `), 'You are in control until then.'),
-        pushButton({ 'aria-disabled': app.connected ? 'false' : 'true' }, () => runFor(app, 'Smart AC', asList(s.smart.resume)), 'Hand back now')));
+        pushButton({}, () => (app.handback ? app.openHandback() : runFor(app, 'Smart AC', asList(s.smart.resume))), app.handback ? 'Hand back…' : 'Hand back now')));
     }
     const holds = asList(control?.attributes?.damper_holds).filter((x) => x?.zone);
     if (holds.length) out.push(h('div', { class: 'think-flag holds' }, h('span', {}, `Left alone by hand: ${holds.map((x) => `${x.zone} damper until ${String(x.until || '').replace(/\s*([AP])M$/i, (m, y) => ` ${y.toLowerCase()}m`)}`).join(', ')}.`),
-      s.smart.resume_manual ? pushButton({ 'aria-disabled': app.connected ? 'false' : 'true' }, () => runFor(app, 'Smart AC', asList(s.smart.resume_manual)), 'Hand back dampers and fans') : null));
+      !until && s.smart.resume_manual && app.handback ? pushButton({}, () => app.openHandback(), 'Hand back…') : null));
     flags.replaceChildren(...out);
     const plan = attrs?.plan;
     if (!plan) {
