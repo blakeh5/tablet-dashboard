@@ -29,6 +29,11 @@ with sync_playwright() as p:
             page.evaluate(f"push({{'sensor.bought': st('{bought}'), 'sensor.sold': st('{sold}')}})"); page.clock.run_for(100)
             found = re.findall(r"(?:IN|OUT) \d+kWh(?: · OUT \d+kWh)?", box.inner_text())
             assert "".join(found) == want, (name, bought, sold, box.inner_text())
+        if name == "phone":
+            for buy, sell, want in [("0", "0", ""), ("1.2", "0", "Buying from the grid"), ("0", "3.2", "Selling to the grid")]:
+                page.evaluate(f"push({{'sensor.buy': st('{buy}', {{unit_of_measurement: 'kW'}}), 'sensor.sell': st('{sell}', {{unit_of_measurement: 'kW'}}), 'sensor.bought': st('0'), 'sensor.sold': st('0')}})"); page.clock.run_for(100)
+                lines = [t for t in box.inner_text().split("\n") if t.strip()]
+                assert lines[2:] == ([want] if want else []), lines
         page.evaluate("push({'sensor.bought': st('16.5'), 'sensor.sold': st('4')})"); page.clock.run_for(100); page.wait_for_timeout(100)
         page.screenshot(path=str(OUT / f"grid-today-{name}.png"))
         assert not errors, errors
