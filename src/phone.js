@@ -746,6 +746,8 @@ function phoneEnergy(app, page, settings) {
   const battery = tile('Battery', source.battery);
   const house = tile('House', source.load);
   const grid = tile('Grid', () => ((kilowatts(app.hass, source.sell) ?? 0) > 0.05 ? source.sell : source.buy));
+  const gridDay = h('span', { hidden: '' });
+  grid.el.append(gridDay);
   // Lines between them, as on the tablet's house picture: solar runs into the middle, then out to the house, battery and grid.
   const spokes = LINES.map((line) => {
     const [x, y] = { solar: ['30%', 0], battery: ['70%', 0], house: ['30%', PH_FLOW_H], grid: ['70%', PH_FLOW_H] }[line.id];
@@ -901,6 +903,9 @@ function phoneEnergy(app, page, settings) {
     const buying = !selling && buy > 0.05;
     setText(grid.value, gridLost ? problem(hass, source.buy) || '–' : kw(selling ? sell : buying ? buy : 0));
     setText(grid.small, gridLost ? '' : selling ? 'Selling to the grid' : buying ? 'Buying from the grid' : 'Not buying or selling');
+    const totals = gridToday(hass, settings.today);
+    gridDay.hidden = !totals;
+    setText(gridDay, totals);
     fill(grid, (selling ? sell : buy) / PH_HOUSE_FULL * 100, selling ? 'good' : buying ? 'low' : '');
     drawFlows();
     drawChart();
