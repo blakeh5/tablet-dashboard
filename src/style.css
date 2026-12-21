@@ -84,6 +84,8 @@ main{flex:1;min-width:0;padding:16px}
 .ph-home{position:relative}
 .ph-att-chips{display:flex;flex-wrap:wrap;gap:8px}
 .ph-att-chips .notices{display:contents}
+.ph-att-note{display:inline-flex;align-items:center;gap:4px;font-size:13px;opacity:.7}
+.ph-att-you .att-you{display:none}
 .ph-att .notice-chip{min-height:40px;height:auto;padding-top:4px;padding-bottom:4px;text-align:left}
 .ph-home .att-sheet{width:calc(100% - 24px)}
 .sheet p.att-group{margin:8px 0 0;text-align:left;font-weight:700;font-size:15px}

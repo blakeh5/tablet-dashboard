@@ -300,7 +300,7 @@ function phoneHome(app, page, settings) {
   const parts = [];
   const cards = [];
 
-  // Needs attention first, while there is something in it.
+  // Needs attention first, while there is something in it (the owner's devices card goes last).
   const attention = phoneAttention(app, settings);
   cards.push(attention.el);
   parts.push(attention);
@@ -504,6 +504,9 @@ function phoneHome(app, page, settings) {
     cards.push(music.el);
     parts.push(music);
   }
+
+  // Last, and only for the owner: low batteries and devices that have been offline a day.
+  cards.push(attention.devices);
 
   return {
     el: h('section', { class: 'page ph-page ph-home', 'aria-label': page.name }, cards, attention.sheet),

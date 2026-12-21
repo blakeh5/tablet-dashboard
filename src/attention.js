@@ -225,27 +225,33 @@ function attentionCard(app, settings, music) {
   return { el, sheet: sheet.el, update, show() { music?.show?.(); }, hide() { notices.hide(); sheet.close(); music?.hide?.(); } };
 }
 
-// The phone's Home: the same things as chips at the top, only while there is something to show.
+// The phone's Home splits it in two. At the top, while there is something in it: notices, leaks and warnings.
+// At the bottom, for the owner only: low batteries and devices offline (`devices`), in a card of their own.
 function phoneAttention(app, settings) {
   const watch = attentionWatcher(app, settings);
   const notices = noticesRow(app, settings.notices || []);
   const sheet = attentionSheet(app);
   const chips = h('div', { class: 'att-chips' });
   const later = h('div', { class: 'att-chips' });
-  const el = h('section', { class: 'ph-card ph-att', 'aria-label': 'Needs attention' }, h('div', { class: 'ph-head' }, h('h2', {}, 'Needs attention')), h('div', { class: 'ph-att-chips' }, chips, notices.el, later));
+  const el = h('section', { class: 'ph-card ph-att', 'aria-label': 'Needs attention' }, h('div', { class: 'ph-head' }, h('h2', {}, 'Needs attention')), h('div', { class: 'ph-att-chips' }, chips, notices.el));
+  const devices = h('section', { class: 'ph-card ph-att ph-att-you', 'aria-label': 'Devices to check' }, h('div', { class: 'ph-head' }, h('h2', {}, 'Devices to check'), h('span', { class: 'ph-att-note' }, icon(ATT_ICONS.you, 14), 'Only you')), h('div', { class: 'ph-att-chips' }, later));
   let drawn = '';
   function update() {
     notices.update();
     const items = watch();
     const key = JSON.stringify(items.map((i) => [i.key, i.text]));
+    const urgent = items.filter((i) => !i.you);
+    const own = items.filter((i) => i.you);
     if (key !== drawn) {
       drawn = key;
       const chip = (item) => attentionChip(item, () => (item.rows ? sheet.open([item], []) : item.tap?.()));
-      chips.replaceChildren(...items.filter((i) => !i.you).map(chip));
-      later.replaceChildren(...items.filter((i) => i.you).map(chip));
+      chips.replaceChildren(...urgent.map(chip));
+      later.replaceChildren(...own.map(chip));
     }
-    el.hidden = notices.el.hidden && !items.length;
+    el.hidden = notices.el.hidden && !urgent.length;
+    devices.hidden = !own.length;
   }
   el.hidden = true;
-  return { el, sheet: sheet.el, update, hide() { notices.hide(); sheet.close(); } };
+  devices.hidden = true;
+  return { el, devices, sheet: sheet.el, update, hide() { notices.hide(); sheet.close(); } };
 }
