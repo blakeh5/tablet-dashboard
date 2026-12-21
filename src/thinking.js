@@ -175,17 +175,12 @@ function thinkingChart(app, s, data, from, to, onMark) {
   };
   const parts = [];
   if (data.target != null) {
-    parts.push(svg('rect', { x: left, width: width - left - right, y: yT(data.target + 0.5).toFixed(1), height: (yT(data.target - 0.5) - yT(data.target + 0.5)).toFixed(1), class: 'think-band' }));
     parts.push(svg('path', { d: `M${left} ${yT(data.target).toFixed(1)}H${width - right}`, class: 'think-target' }));
   }
   for (let v = Math.ceil(lo / 2) * 2; v <= hi; v += 2) parts.push(svg('text', { x: width - right + 6, y: (yT(v) + 5).toFixed(1), class: 'en-axis' }, `${v}°`));
   for (const v of [50, 100]) parts.push(svg('text', { x: left - 6, y: (yB(v) + (v === 100 ? 10 : 5)).toFixed(1), class: 'en-axis', 'text-anchor': 'end' }, `${v}%`));
   const bat = line(steps(data.battery), yB);
-  if (bat) {
-    const first = data.battery.find(([, v]) => v != null);
-    parts.push(svg('path', { d: `${bat}V${height}H${x(Math.max(from, first[0])).toFixed(1)}Z`, class: 'think-batfill' }));
-    parts.push(svg('path', { d: bat, class: 'think-bat' }));
-  }
+  if (bat) parts.push(svg('path', { d: bat, class: 'think-bat' }));
   const temp = line(steps(data.temp), yT);
   if (temp) parts.push(svg('path', { d: temp, class: 'think-temp' }));
   parts.push(svg('path', { d: `M${left} ${height}H${width - right}`, style: 'stroke:var(--line)' }));

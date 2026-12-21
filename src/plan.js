@@ -69,6 +69,10 @@ function planRoom(app, room, options) {
   const fanNum = h('span', {});
   const fanTag = room.fan ? h('span', { class: 'plan-fan', hidden: '' }, fanIcon(), fanNum) : null;
   if (fanTag) el.append(fanTag);
+  // Home only: a purple dot in the bottom left for a few minutes after the room's motion sensor saw movement.
+  const moves = options.movement?.(room) || null;
+  const moveDot = moves ? h('span', { class: 'plan-move', hidden: '' }) : null;
+  if (moveDot) el.append(moveDot);
   const shape = options.placed ? roomShape(room.plan) : null;
   if (shape) {
     // The button covers the room's bounds and is cut to its shape, so the outline sits just inside the walls.
@@ -102,6 +106,11 @@ function planRoom(app, room, options) {
       setAttr(el, 'data-off', off);
       setAttr(el, 'data-look', look?.word || '');
       setAttr(el, 'data-lit', asList(room.lights).some((id) => hass.states[id]?.state === 'on'));
+      if (moveDot) {
+        const m = motionState(hass, moves, (options.movementMinutes || 5) * 60000);
+        moveDot.hidden = !(m.look === 'now' || m.look === 'recent');
+        setAttr(moveDot, 'data-now', m.look === 'now');
+      }
       if (fanTag) {
         const speed = fanSpeed(hass, room.fan);
         fanTag.hidden = !(speed > 0);

@@ -71,21 +71,31 @@ function outsideHumidity(hass, settings) {
   return Number.isFinite(n) ? n : null;
 }
 
+// The house picture: sky, house and garden as they are now, and the energy advice. A tap opens Energy.
+// No energy lines, inverter or battery here: those are on the Energy page. The time and weather sit in their own card.
 function housePanel(app, settings, ...extra) {
-  // No energy lines, inverter or battery on Home's picture: those are on the Energy page.
   const scene = createScene(app, { ...settings, energy: null });
   const ground = h('div', { class: 'ground' });
   scene.el.insertBefore(ground, scene.house);
-  const clock = h('h1', { class: 'clock' });
-  const date = h('div', {});
-  const left = h('div', { class: 'scene-text left' }, clock, date);
   const advice = app.config.advice ? adviceLine(app, { cls: 'adv-pill' }) : null;
-  const now = h('div', { class: 'wx-now' });
-  const days = h('div', { class: 'wx-days' });
-  const weather = h('button', { class: 'weather-block', type: 'button', 'aria-label': 'Weather', onclick: () => openWeather(app, settings) }, now, days);
-  if (!settings.weather) weather.hidden = true;
   const outside = h('button', { class: 'cover', type: 'button', 'aria-label': 'Open Energy', onclick: () => app.open('energy') });
+  function update() {
+    const look = scene.update();
+    setStyle(ground, 'background', mixColour('#8c9a43', '#1b2618', look.n * 0.85));
+    advice?.update();
+  }
+  const el = h('section', { class: 'scene compact', 'aria-label': 'House' }, scene.el, outside, advice?.el, ...extra);
+  return { el, update, show() { scene.show(); }, hide() { scene.hide(); } };
+}
 
+// The time, and the weather now with today's and tomorrow's lows and highs. The weather opens the Weather page.
+function nowCard(app, settings) {
+  const clock = h('span', { class: 'top-clock' });
+  const date = h('span', { class: 'top-date' });
+  const now = h('div', { class: 'wx-now' });
+  const days = h('div', { class: 'top-days' });
+  const weather = h('button', { class: 'top-weather', type: 'button', 'aria-label': 'Weather', onclick: () => openWeather(app, settings) }, now, days);
+  if (!settings.weather) weather.hidden = true;
   let forecast = null;
   const outlookPoll = poller(app, async () => {
     if (!settings.forecast) return true;
@@ -94,22 +104,20 @@ function housePanel(app, settings, ...extra) {
     update();
     return true;
   }, 30 * 60000);
-
-  let drawnDays = '';
   let drawnNow = '';
+  let drawnDays = '';
   function update() {
     const time = new Date();
-    const look = scene.update();
     setText(clock, formatTime(time).slice(0, -3));
-    setText(date, `${LONG_DAYS[time.getDay()]} ${time.getDate()} ${MONTHS[time.getMonth()]}`);
-    setStyle(left, 'color', look.ink);
-    setStyle(ground, 'background', mixColour('#8c9a43', '#1b2618', look.n * 0.85));
-    const degreesNow = app.hass.states[settings.weather]?.attributes.temperature;
-    const words = look.night && look.condition === 'sunny' ? 'clear' : WEATHER[look.condition]?.[1] || '';
-    // Outside humidity only when it is outside the comfortable range.
+    setText(date, `${LONG_DAYS[time.getDay()]} ${time.getDate()} ${MONTHS[time.getMonth()].slice(0, 3)}`);
+    const st = app.hass.states[settings.weather];
+    const degreesNow = st?.attributes.temperature;
+    const sun = app.hass.states[app.config.sun || 'sun.sun'];
+    const night = sun?.state === 'below_horizon';
+    const words = night && st?.state === 'sunny' ? 'clear' : WEATHER[st?.state]?.[1] || '';
     const wet = humidNote(outsideHumidity(app.hass, settings), app.config.humidity_range);
     const nowKey = JSON.stringify([degreesNow == null ? null : Math.round(degreesNow), words, wet]);
-    if (nowKey !== drawnNow) { // only when it changes: the screen updates many times a second
+    if (nowKey !== drawnNow) {
       drawnNow = nowKey;
       now.replaceChildren(h('b', {}, degreesNow == null ? '–' : `${Math.round(degreesNow)}°`), ` ${words}`, wet ? h('span', { class: 'wx-humid', 'data-tone': wet.tone }, wet.text) : '');
     }
@@ -118,31 +126,31 @@ function housePanel(app, settings, ...extra) {
     if (key !== drawnDays) {
       drawnDays = key;
       const hot = settings.hot_day ?? 35;
-      days.replaceChildren(...list.map((d) => h('div', { class: 'wx-day' }, h('span', {}, d.name), rangeBar(d.low, d.high, hot),
-        h('span', { class: 'wx-range' }, d.low == null ? `${Math.round(d.high)}°` : `${Math.round(d.low)}–${Math.round(d.high)}°`))));
+      days.replaceChildren(...list.map((d) => h('span', { class: 'top-day' }, `${d.name} `,
+        h('b', { 'data-hot': String(d.high >= hot) }, d.low == null ? `${Math.round(d.high)}°` : `${Math.round(d.low)}–${Math.round(d.high)}°`))));
     }
-    advice?.update();
   }
-  const el = h('section', { class: 'scene compact', 'aria-label': 'House' }, scene.el, outside, left, advice?.el, weather, ...extra);
-  return {
-    el,
-    update,
-    show() { scene.show(); outlookPoll.start(); },
-    hide() { scene.hide(); outlookPoll.stop(); },
-  };
+  const el = h('section', { class: 'card top-now', 'aria-label': 'Time and weather' }, h('div', { class: 'top-time' }, clock, date), h('i', { class: 'top-rule' }), weather);
+  return { el, update, show() { outlookPoll.start(); }, hide() { outlookPoll.stop(); } };
 }
 
 // ---- Inside
 
 function insideCard(app, settings) {
   const rooms = settings.rooms || {};
-  const options = { comfort: settings.comfort };
+  // Movement: a room's own `motion` sensors, else the Cameras page's motion room with the same name.
+  const camMotion = app.config.pages.cameras?.motion || {};
+  const motionRooms = ['down', 'up'].flatMap((f) => asList(camMotion[f])).filter((r) => r?.name && motionIds(r).length);
+  const movement = settings.movement === false ? null : (room) => (room.motion ? { name: room.name, entity: room.motion }
+    : motionRooms.find((r) => r.name.trim().toLowerCase() === room.name.trim().toLowerCase()) || null);
+  const options = { comfort: settings.comfort, movement, movementMinutes: settings.movement_minutes };
+  const anyMovement = Boolean(movement) && ['down', 'up'].some((f) => asList(rooms[f]).some((r) => movement(r)));
   const floors = ['down', 'up'].filter((f) => rooms[f]?.length)
     .map((f) => createFloorPlan(app, f === 'up' ? 'Upstairs' : 'Downstairs', rooms[f], settings.plans?.[f], options));
   if (!floors.length) return unsetCard(app, 'aircon', 'Inside', 'inside');
   const card = linkCard(app, 'aircon', 'Inside', 'inside', h('div', { class: 'plans' }, floors.map((f) => f.el)));
   const key = (cls, text) => h('span', { class: `key ${cls}` }, h('i', {}), text);
-  card.note.replaceChildren(key('cool', 'Cooler'), key('comfy', 'On target'), key('warm', 'Warmer'), key('lit', 'Light on'));
+  card.note.replaceChildren(key('cool', 'Cooler'), key('comfy', 'On target'), key('warm', 'Warmer'), key('lit', 'Light on'), ...(anyMovement ? [key('moved', 'Movement')] : []));
   return {
     el: card.el,
     update() { floors.forEach((f) => f.update()); },
@@ -584,7 +592,30 @@ function doorCard(app, settings) {
   const alarmText = h('span', {});
   const alarmButton = h('button', { class: 'alarm', type: 'button', onclick: () => app.open('cameras') }, h('span', {}, 'Alarm'), alarmText);
   holdHistory(alarmButton, alarm);
-  const door = settings.door ? createTile(app, { confirm: true, ...settings.door }, 'fav') : null; // always two taps
+  // No garage door button on Home: it is on the Cameras page (and the phone's More page).
+
+  // When the doorbell rings or a person is seen at the door, the picture fills the screen for a minute.
+  // `door_alert`: the sensors that do this; by default the doorbell (visitor) and person sensors of the
+  // Cameras page's camera for this one. `door_alert: false` turns it off.
+  const camEntry = asList(cams.cameras).find((c) => c?.entity === settings.camera);
+  const alertIds = settings.door_alert === false ? [] : settings.door_alert ? asList(settings.door_alert)
+    : asList(camEntry?.detect).filter((id) => /visitor|doorbell|person|ring/i.test(id));
+  const alertMs = (Number(settings.door_alert_seconds) || 60) * 1000;
+  let bigUntil = 0;
+  const done = new Set(); // events already shown or closed: sensor and when it turned on
+  const close = h('button', { class: 'door-close', type: 'button', onclick: (e) => { e.stopPropagation(); bigUntil = 0; update(); } }, 'Close');
+  function checkAlert() {
+    for (const id of alertIds) {
+      const st = app.hass.states[id];
+      if (st?.state !== 'on') continue;
+      const at = Date.parse(st.last_changed) || 0;
+      const mark = `${id}@${at}`;
+      if (done.has(mark) || Date.now() - at > alertMs || at - camHaStart(app.hass) < 120000) continue;
+      done.add(mark);
+      bigUntil = at + alertMs;
+    }
+    if (done.size > 50) done.clear();
+  }
 
   function update() {
     if (live) { live.hass = app.hass; taken = Date.now(); }
@@ -593,42 +624,49 @@ function doorCard(app, settings) {
       note.hidden = !old;
       if (old) setText(note, taken ? `Picture from ${formatTime(new Date(taken))}` : problem(app.hass, settings.camera) || 'No picture yet');
     }
-    door?.update();
+    checkAlert();
+    const big = shown && Date.now() < bigUntil;
+    setAttr(card, 'data-big', big);
+    close.hidden = !big;
     if (alarm) {
       setText(alarmText, STATUS.alarm(app.hass, { entity: alarm }));
       setAttr(alarmButton, 'data-alert', ['triggered', 'pending'].includes(app.hass.states[alarm]?.state));
     }
   }
+  const card = h('section', { class: 'card door', 'aria-label': 'Front door', 'data-big': 'false' },
+    camera, close, alarm ? h('div', { class: 'door-buttons' }, alarmButton) : null);
+  close.hidden = true;
   return {
-    el: h('section', { class: 'card door', 'aria-label': 'Front door' },
-      camera,
-      h('div', { class: 'door-buttons' }, door?.el, alarm ? alarmButton : null)),
+    el: card,
     update,
     show() { shown = true; if (settings.camera) poll.start(); startLive(); },
-    hide() { shown = false; poll.stop(); stopLive(); door?.stop(); },
+    hide() { shown = false; bigUntil = 0; poll.stop(); stopLive(); },
   };
 }
 
 // ---- Page
 
 // Home is the summary of the whole house; each part opens its own page for more.
+// Across the top: the time and weather, then Needs attention, which music shares while it plays.
+// Left: people, the next 7 days and the front door. Right: the house picture, inside, air con and lights.
 function homePage(app, page, settings) {
   const music = musicCard(app, settings);
+  const top = nowCard(app, settings);
+  const attention = attentionCard(app, settings, settings.music ? music : null);
   const people = peopleRow(app, settings.where || app.config.pages.calendar?.where);
   const house = housePanel(app, settings);
   const inside = insideCard(app, settings);
   const aircon = airconCard(app, settings);
   const lights = lightsCard(app, settings);
-  const notices = noticesRow(app, settings.notices || []);
-  const calendar = calendarCard(app, settings, [notices.el]);
+  const calendar = calendarCard(app, settings);
   const door = doorCard(app, settings);
-  // Notices come first, so the calendar can then see how much room is left for events.
-  const parts = [people, house, music, inside, aircon, lights, notices, calendar, door];
-  // While music plays, a small card slides up under the calendar, which shows fewer events to make room.
-  // A tap anywhere on it but Pause and Next opens the Music page.
+  const parts = [top, attention, people, house, inside, aircon, lights, calendar, door];
   const el = h('section', { class: 'home', 'aria-label': page.name },
-    h('div', { class: 'column' }, door.el, people.el, calendar.el, music.el),
-    h('div', { class: 'column' }, house.el, inside.el, h('div', { class: 'halves' }, aircon.el, lights.el)));
+    h('div', { class: 'home-top' }, top.el, attention.el),
+    h('div', { class: 'home-body' },
+      h('div', { class: 'column' }, people.el, calendar.el, door.el),
+      h('div', { class: 'column' }, house.el, inside.el, h('div', { class: 'halves' }, aircon.el, lights.el))),
+    attention.sheet);
   return {
     el,
     update() {

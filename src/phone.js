@@ -300,6 +300,11 @@ function phoneHome(app, page, settings) {
   const parts = [];
   const cards = [];
 
+  // Needs attention first, while there is something in it.
+  const attention = phoneAttention(app, settings);
+  cards.push(attention.el);
+  parts.push(attention);
+
   // Away: the alarm, if it is set up, and a button for every camera.
   if (away) {
     const camSettings = app.config.pages.cameras || {};
@@ -501,7 +506,7 @@ function phoneHome(app, page, settings) {
   }
 
   return {
-    el: h('section', { class: 'page ph-page ph-home', 'aria-label': page.name }, cards),
+    el: h('section', { class: 'page ph-page ph-home', 'aria-label': page.name }, cards, attention.sheet),
     update() { for (const p of parts) p.update?.(); },
     show() { for (const p of parts) p.show?.(); },
     hide() { for (const p of parts) p.hide?.(); },
@@ -901,7 +906,7 @@ function phoneEnergy(app, page, settings) {
 
   return {
     el: h('section', { class: 'page ph-page ph-energy-page', 'aria-label': page.name },
-      adviceCard, smartLink, h('div', { class: 'ph-flowgrid' }, h('div', { class: 'ph-g2' }, solar.el, battery.el), flowLines, h('div', { class: 'ph-g2' }, house.el, grid.el)), chartCard, fcFold.el),
+      adviceCard, h('div', { class: 'ph-flowgrid' }, h('div', { class: 'ph-g2' }, solar.el, battery.el), flowLines, h('div', { class: 'ph-g2' }, house.el, grid.el)), chartCard, fcFold.el, smartLink),
     update,
     show() { history.start(); },
     hide() { history.stop(); },
@@ -1073,7 +1078,7 @@ function phoneWeather(app, page, settings) {
   }
 
   return {
-    el: h('section', { class: 'page ph-page ph-weather', 'aria-label': page.name }, nowCard, station, hoursCard, daysCard, radar),
+    el: h('section', { class: 'page ph-page ph-weather', 'aria-label': page.name }, nowCard, hoursCard, daysCard, radar, station),
     update,
     show() { wx.start(); },
     hide() { wx.stop(); },
