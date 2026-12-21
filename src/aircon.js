@@ -161,6 +161,9 @@ function airconPage(app, page, settings) {
     const t = app.hass.states[smart?.paused_until]?.attributes.timestamp * 1000;
     return t > Date.now() ? new Date(t) : null;
   };
+  // Dampers Smart AC is leaving alone because they were moved by hand. "Hand back now" does not clear these,
+  // and neither do fans set by hand, so `resume_manual` (when set) has its own button.
+  const damperHolds = () => asList(app.hass.states[smart?.control]?.attributes?.damper_holds).filter((x) => x?.zone);
   // Like Home: a change to the air con itself pauses Smart AC first. Rooms never do: Home Assistant
   // notices a room changed by hand and leaves just that room alone for a while.
   const change = (step) => runFor(app, 'Air con', [...(smartOn() ? asList(smart.pause) : []), step]);
@@ -218,12 +221,15 @@ function airconPage(app, page, settings) {
   const smartTitle = h('b', {});
   const smartButton = pushButton({}, () => runFor(app, 'Smart AC', asList(pausedUntil() ? smart.resume : smart.pause)));
   const smartLine = h('p', {});
+  const holdsText = h('span', {});
+  const holdsButton = smart?.resume_manual ? pushButton({}, () => runFor(app, 'Smart AC', asList(smart.resume_manual)), 'Hand back dampers and fans') : null;
+  const holdsRow = holdsButton ? h('div', { class: 'air-smart-holds', hidden: '' }, holdsText, holdsButton) : null;
   // Why it wants what it wants: the line and a button open Smart AC thinking.
   const whyButton = app.thinking ? h('button', { type: 'button', class: 'air-why', 'aria-label': 'Why', onclick: () => app.openThinking() },
     svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'aria-hidden': 'true' },
       svg('circle', { cx: 12, cy: 12, r: 9.5 }), svg('path', { d: 'M9.4 9.3a2.7 2.7 0 1 1 3.8 2.5c-.8.3-1.2 1-1.2 1.8v.5' }), svg('circle', { cx: 12, cy: 17.2, r: 0.6, fill: 'currentColor' }))) : null;
   const smartText = app.thinking ? h('button', { type: 'button', class: 'air-smart-line', onclick: () => app.openThinking() }, smartLine) : smartLine;
-  const smartBox = smart ? h('div', { class: 'air-smart' }, h('div', { class: 'air-smart-head' }, h('b', {}, 'Smart AC'), whyButton, smartSwitch), h('div', { class: 'air-smart-top' }, smartTitle, smartButton), smartText) : null;
+  const smartBox = smart ? h('div', { class: 'air-smart' }, h('div', { class: 'air-smart-head' }, h('b', {}, 'Smart AC'), whyButton, smartSwitch), h('div', { class: 'air-smart-top' }, smartTitle, smartButton), smartText, holdsRow) : null;
   if (smart) holdHistory(smartTitle.parentElement, smart.enabled);
 
   const acCard = h('section', { class: 'card air-card air-ac', 'aria-label': 'Air con' },
@@ -452,6 +458,12 @@ function airconPage(app, page, settings) {
       setText(smartButton, until ? 'Hand back now' : 'Pause');
       setAttr(smartButton, 'aria-disabled', !app.connected);
       setText(smartLine, on ? planLine(Boolean(until)) : 'The air con only changes when you change it.');
+      if (holdsRow) {
+        const held = on ? [...damperHolds().map((x) => `${x.zone} damper`), ...rooms.filter((r) => r.fan?.manual && hass.states[r.fan.manual]?.state === 'on').map((r) => `${r.name} fan`)] : [];
+        holdsRow.hidden = !held.length;
+        setText(holdsText, held.length ? `Set by you: ${held.join(', ')}` : '');
+        setAttr(holdsButton, 'aria-disabled', !app.connected);
+      }
     }
 
     placeGroups();
