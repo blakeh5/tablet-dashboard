@@ -4,6 +4,8 @@ const isBox = (box) => Array.isArray(box) && box.length === 4 && box.every((n) =
 const isShape = (shape) => Array.isArray(shape) && shape.length >= 3 && shape.every((p) => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === 'number'));
 
 function checkHome(home, fail) {
+  if (home.rain != null && typeof home.rain !== 'string') fail('home: "rain" must be a rain sensor');
+  if (home.door_sound != null && home.door_sound !== false && !(asList(home.door_sound).length && asList(home.door_sound).every((id) => typeof id === 'string'))) fail('home: "door_sound" must be a doorbell sensor, a list of them, or false');
   if (home.camera_card != null && typeof home.camera_card?.type !== 'string') fail('home: "camera_card" must be a card\'s settings with its "type"');
   const need = (group, keys) => {
     if (home[group]) for (const key of keys) if (!home[group][key]) fail(`home: "${group}" needs "${key}"`);
@@ -158,6 +160,7 @@ function checkConfig(config) {
   const pages = withCameras(withWeather(given));
   if (config.theme && !THEMES[config.theme]) fail('"theme" must be auto, light or dark');
   if (config.idle_minutes != null && !(config.idle_minutes >= 0)) fail('"idle_minutes" must be a number');
+  if (config.people_order != null && !Array.isArray(config.people_order)) fail('"people_order" must be a list of names');
   const phone = config.phone;
   if (phone != null && (typeof phone !== 'object' || Array.isArray(phone))) fail('"phone" must have settings under it');
   if (phone?.width != null && !(phone.width >= 0)) fail('phone: "width" must be a number of pixels (0 means never)');
@@ -210,7 +213,15 @@ function checkConfig(config) {
     // The battery shown in the detail comes from the Energy settings unless given here.
     advice = { ...a, battery: a.battery || pages.home?.energy?.battery || null, battery_kwh: a.battery_kwh ?? pages.energy?.battery_kwh ?? null };
   }
-  return { ...config, pages, advice };
+  return { ...config, people: inOrder(config.people, config.people_order), pages, advice };
+}
+
+// People in the order of `people_order`, then any others as given. Saving the settings through some tools
+// sorts names alphabetically, and only a list keeps its order.
+function inOrder(people, order) {
+  if (!people || !order) return people;
+  const names = [...asList(order).filter((n) => Object.hasOwn(people, n)), ...Object.keys(people)];
+  return Object.fromEntries([...new Set(names)].map((n) => [n, people[n]]));
 }
 
 class TabletDashboardCard extends HTMLElement {

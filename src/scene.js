@@ -21,6 +21,17 @@ const WEATHER = {
   lightning: ['dryStorm', 'storms'], 'lightning-rainy': ['storm', 'storms'], exceptional: ['clear', ''],
 };
 
+// With a rain sensor set (`rain`), rain is drawn only while that sensor reads any: a binary sensor that is on,
+// or a gauge above 0. The forecast alone never draws it, and neither does a sensor with no reading.
+function isRaining(state) { return state === 'on' || Number(state) > 0; }
+
+// The kind of sky for a weather condition. `raining` is true, false, or undefined with no rain sensor.
+function skyKind(condition, raining) {
+  const kind = WEATHER[condition]?.[0];
+  if (raining == null || Boolean(SKY[kind]?.rain) === raining) return kind;
+  return raining ? 'rain' : 'part';
+}
+
 function mixColour(a, b, k) {
   const parts = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
   const x = parts(a);
@@ -301,12 +312,13 @@ function createScene(app, settings) {
     el, sky, house,
     show() { pictures.start(); },
     hide() { pictures.stop(); },
-    // Shows now, or another moment: { time, condition, flow }.
+    // Shows now, or another moment: { time, condition, raining, flow }.
     update(moment) {
       const { hass, config } = app;
       const now = moment?.time ?? Date.now();
       const condition = moment?.condition ?? hass.states[settings.weather]?.state;
-      const look = sceneLook(now, sunTimes(hass, config.sun || 'sun.sun', now), WEATHER[condition]?.[0]);
+      const raining = moment ? moment.raining : settings.rain ? isRaining(hass.states[settings.rain]?.state) : undefined;
+      const look = sceneLook(now, sunTimes(hass, config.sun || 'sun.sun', now), skyKind(condition, raining));
       setStyle(sky, 'background', look.sky);
       setStyle(sun, 'left', look.sunX);
       setStyle(sun, 'top', look.sunY);

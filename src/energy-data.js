@@ -48,21 +48,27 @@ async function loadWeek(hass, s, now) {
   };
 }
 
-// Weather as it was, then as forecast: [{ at, condition }], oldest first.
-async function loadWeather(hass, id, now) {
+// Weather as it was, then as forecast: [{ at, condition, raining }], oldest first. `raining` comes from the
+// rain sensor's history, so it is only there for the past, and only with a rain sensor.
+async function loadWeather(hass, id, now, rain) {
   if (!id) return [];
-  const past = hass.callWS({ type: 'history/history_during_period', start_time: new Date(midnight(now, -1)).toISOString(), end_time: new Date(now).toISOString(), entity_ids: [id], minimal_response: true, no_attributes: true, significant_changes_only: false })
-    .then((r) => (r[id] || []).map((x) => ({ at: (x.lu ?? x.lc) * 1000, condition: x.s })));
+  const past = hass.callWS({ type: 'history/history_during_period', start_time: new Date(midnight(now, -1)).toISOString(), end_time: new Date(now).toISOString(), entity_ids: rain ? [id, rain] : [id], minimal_response: true, no_attributes: true, significant_changes_only: false })
+    .then((r) => {
+      const read = (key) => (r[key] || []).map((x) => ({ at: (x.lu ?? x.lc) * 1000, [key === id ? 'condition' : 'raining']: key === id ? x.s : isRaining(x.s) }));
+      if (!rain) return read(id);
+      let last = { raining: false };
+      return [...read(id), ...read(rain)].sort((a, b) => a.at - b.at).map((x) => (last = { ...last, ...x }));
+    });
   const next = hass.callService('weather', 'get_forecasts', { type: 'hourly' }, { entity_id: id }, false, true)
     .then((r) => r.response[id].forecast.map((f) => ({ at: Date.parse(f.datetime), condition: f.condition })).filter((f) => f.at > now));
   const parts = await Promise.all([past, next].map((p) => p.catch(() => [])));
   return parts.flat().filter((w) => WEATHER[w.condition]).sort((a, b) => a.at - b.at);
 }
 
-function weatherAt(list, time) {
+function weatherAt(list, time) { // { condition, raining }
   let found = list[0];
   for (const w of list) { if (w.at > time) break; found = w; }
-  return found?.condition;
+  return { condition: found?.condition, raining: found?.raining };
 }
 
 // Power for one moment, with below zero meaning out of the battery or in from the grid.

@@ -525,7 +525,8 @@ function doorCard(app, settings) {
   // Live video comes from a Home Assistant card placed over the stills: its own picture card in live
   // view, or the card given by `camera_card` (such as a WebRTC camera card). It plays just as it would on
   // any Home Assistant dashboard. The stills carry on underneath until it's up, and if it can't be made.
-  const liveConfig = settings.camera_card || (settings.camera && settings.camera_live !== false ? {
+  // Its sound is off; see `door_sound` below.
+  const liveConfig = settings.camera_card ? { ...settings.camera_card, ...(settings.camera_card.type === 'custom:webrtc-camera' ? { muted: true } : {}) } : (settings.camera && settings.camera_live !== false ? {
     type: 'picture-entity', entity: settings.camera, camera_view: 'live', show_name: false, show_state: false,
     fit_mode: 'contain', tap_action: { action: 'none' }, hold_action: { action: 'none' },
   } : null);
@@ -544,6 +545,7 @@ function doorCard(app, settings) {
       poll.stop();
       taken = Date.now();
       update();
+      setSound();
     } catch (err) {
       console.warn('Tablet Dashboard: camera card', err);
     } finally { making = false; }
@@ -603,7 +605,44 @@ function doorCard(app, settings) {
   const alertMs = (Number(settings.door_alert_seconds) || 60) * 1000;
   let bigUntil = 0;
   const done = new Set(); // events already shown or closed: sensor and when it turned on
-  const close = h('button', { class: 'door-close', type: 'button', onclick: (e) => { e.stopPropagation(); bigUntil = 0; update(); } }, 'Close');
+  const close = h('button', { class: 'door-close', type: 'button', onclick: (e) => { e.stopPropagation(); bigUntil = 0; soundUntil = 0; setSound(); update(); } }, 'Close');
+
+  // The door's sound is off, and on only for `door_alert_seconds` after the doorbell is pressed, not when a
+  // person is seen. `door_sound`: the doorbell sensors; by default those among the sensors above and the
+  // Cameras page's. `door_sound: false` keeps it silent.
+  const bellIds = settings.door_sound === false ? [] : settings.door_sound ? asList(settings.door_sound)
+    : [...new Set([...asList(settings.door_alert || null), ...asList(camEntry?.detect)])]
+      .filter((id) => /visitor|doorbell|(^|[._])ring/i.test(id) && !/person|people|vehicle|pet|animal|motion|package|parcel/i.test(id));
+  let soundUntil = 0;
+  let soundTimer = 0;
+  let refused = null; // a video the browser wouldn't play with sound
+  const rung = new Set();
+  function setSound() {
+    const on = shown && Date.now() < soundUntil;
+    const video = camMedia(liveBox);
+    if (video?.tagName === 'VIDEO' && refused !== video && video.muted === on) {
+      video.muted = !on;
+      // Some browsers stop a video that gets sound before anyone has touched the page: play it silently instead.
+      if (on) video.play()?.catch((err) => { if (err?.name === 'NotAllowedError') { refused = video; video.muted = true; video.play()?.catch(() => {}); } });
+    }
+    // While it is on, look again often: the video may only just be starting, and the sound has to stop on time.
+    if (on && !soundTimer) soundTimer = setInterval(setSound, 500);
+    else if (!on) { clearInterval(soundTimer); soundTimer = 0; refused = null; }
+  }
+  function checkBell() {
+    for (const id of bellIds) {
+      const st = app.hass.states[id];
+      if (st?.state !== 'on') continue;
+      const at = Date.parse(st.last_changed) || 0;
+      const mark = `${id}@${at}`;
+      if (rung.has(mark) || Date.now() - at > alertMs || at - camHaStart(app.hass) < 120000) continue;
+      if (rung.size > 50) rung.clear();
+      rung.add(mark);
+      soundUntil = at + alertMs;
+      refused = null;
+    }
+    setSound();
+  }
   function checkAlert() {
     for (const id of alertIds) {
       const st = app.hass.states[id];
@@ -625,6 +664,7 @@ function doorCard(app, settings) {
       if (old) setText(note, taken ? `Picture from ${formatTime(new Date(taken))}` : problem(app.hass, settings.camera) || 'No picture yet');
     }
     checkAlert();
+    checkBell();
     const big = shown && Date.now() < bigUntil;
     setAttr(card, 'data-big', big);
     close.hidden = !big;
@@ -640,7 +680,7 @@ function doorCard(app, settings) {
     el: card,
     update,
     show() { shown = true; if (settings.camera) poll.start(); startLive(); },
-    hide() { shown = false; bigUntil = 0; poll.stop(); stopLive(); },
+    hide() { shown = false; bigUntil = 0; soundUntil = 0; setSound(); poll.stop(); stopLive(); },
   };
 }
 
