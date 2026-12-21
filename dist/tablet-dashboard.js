@@ -1839,6 +1839,7 @@ function homePage(app, page, settings) {
 //   leaks:         each { name, entity }: a water sensor that is on while it sees water
 //   batteries:     false to leave out low batteries (the "battery low" sensors of Battery Notes)
 //   offline_hours: how long a device the dashboard uses must be unavailable to count as offline (24)
+//   ignore:        devices to leave out of the offline list
 
 const ATT_ICONS = {
   warning: 'M12 3 2 20h20zM12 10v4M12 17v.5',
@@ -1868,7 +1869,8 @@ function configEntities(config) {
     if (typeof v === 'string') { if (ATT_DOMAINS.test(v) && !out.has(v)) out.set(v, null); }
     else if (Array.isArray(v)) v.forEach(walk);
     else if (v && typeof v === 'object') {
-      if (typeof v.name === 'string' && typeof v.entity === 'string' && ATT_DOMAINS.test(v.entity) && !out.get(v.entity)) out.set(v.entity, v.name);
+      // A named tile, room or appliance lends its name to the devices it lists (entity, power, energy...).
+      if (typeof v.name === 'string') for (const x of Object.values(v)) if (typeof x === 'string' && ATT_DOMAINS.test(x) && !out.get(x)) out.set(x, v.name);
       for (const [k, x] of Object.entries(v)) if (!ATT_SKIP.has(k)) walk(x);
     }
   };
@@ -1906,8 +1908,11 @@ function attentionWatcher(app, settings) {
     const batteries = s.batteries === false ? [] : Object.entries(hass.states)
       .filter(([id, st]) => id.startsWith('binary_sensor.') && st?.attributes?.device_class === 'battery' && st.state === 'on')
       .map(([id]) => ({ id, name: attName(hass, id).replace(/\s*battery\+?\s*low$/i, '').trim() || id }));
-    const offline = configEntities(app.config).map((e) => ({ ...e, since: offlineSince(hass, e.id, Number(s.offline_hours) || 24) }))
-      .filter((o) => o.since).map((o) => ({ ...o, name: o.name || attName(hass, o.id) }));
+    const ignore = new Set(asList(s.ignore));
+    const seen = new Set();
+    const offline = configEntities(app.config).filter((e) => !ignore.has(e.id)).map((e) => ({ ...e, since: offlineSince(hass, e.id, Number(s.offline_hours) || 24) }))
+      .filter((o) => o.since).map((o) => ({ ...o, name: o.name || attName(hass, o.id) }))
+      .filter((o) => !seen.has(o.name) && seen.add(o.name)); // one row per named device, not per sensor
     owner = { batteries, offline };
     return owner;
   }

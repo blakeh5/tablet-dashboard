@@ -118,6 +118,7 @@ Every part is optional. A part without settings says "Not set up".
       leaks: [{ name: Dishwasher, entity: binary_sensor.example_water }]
       batteries: true                     # Battery Notes' low battery sensors, for the owner only (false: leave out)
       offline_hours: 24                   # devices this long unavailable count as offline, for the owner only
+      ignore: [sensor.example_price]      # devices to leave out of the offline list
     movement_minutes: 5                   # how long a room's movement dot stays on Inside
 ```
 
