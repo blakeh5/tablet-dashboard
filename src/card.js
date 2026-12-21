@@ -91,6 +91,7 @@ function checkAircon(air, fail) {
   if (air.smart) {
     for (const key of ['enabled', 'paused_until', 'pause', 'resume']) if (!air.smart[key]) fail(`aircon: "smart" needs "${key}"`);
     for (const key of ['control', 'plan', 'log']) if (air.smart[key] != null && typeof air.smart[key] !== 'string') fail(`aircon: smart "${key}" must be an entity`);
+    if (air.smart.resume_manual != null && typeof air.smart.resume_manual !== 'object') fail('aircon: smart "resume_manual" must be an action or a list of actions');
   }
   if (air.groups && (!Array.isArray(air.groups) || air.groups.some((g) => !g?.name || typeof g.entity !== 'string'))) fail('aircon: "groups" must be a list, each with a "name" and "entity"');
   if (asList(air.groups).some((g) => g?.floor != null && !['up', 'down'].includes(g.floor))) fail('aircon: a group\'s "floor" can be up or down');

@@ -385,7 +385,8 @@ function thinkingSheet(app) {
         pushButton({ 'aria-disabled': app.connected ? 'false' : 'true' }, () => runFor(app, 'Smart AC', asList(s.smart.resume)), 'Hand back now')));
     }
     const holds = asList(control?.attributes?.damper_holds).filter((x) => x?.zone);
-    if (holds.length) out.push(h('div', { class: 'think-flag holds' }, h('span', {}, `Left alone by hand: ${holds.map((x) => `${x.zone} damper until ${String(x.until || '').replace(/\s*([AP])M$/i, (m, y) => ` ${y.toLowerCase()}m`)}`).join(', ')}.`)));
+    if (holds.length) out.push(h('div', { class: 'think-flag holds' }, h('span', {}, `Left alone by hand: ${holds.map((x) => `${x.zone} damper until ${String(x.until || '').replace(/\s*([AP])M$/i, (m, y) => ` ${y.toLowerCase()}m`)}`).join(', ')}.`),
+      s.smart.resume_manual ? pushButton({ 'aria-disabled': app.connected ? 'false' : 'true' }, () => runFor(app, 'Smart AC', asList(s.smart.resume_manual)), 'Hand back dampers and fans') : null));
     flags.replaceChildren(...out);
     const plan = attrs?.plan;
     if (!plan) {
