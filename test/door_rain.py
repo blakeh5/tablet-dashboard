@@ -52,6 +52,9 @@ with sync_playwright() as p:
         assert rain() == want, (weather, gauge, rain())
     page.evaluate("delete config.pages.home.rain; card.setConfig(config); push()"); settle(200)
     push("'weather.now': st('rainy', {temperature: 30})"); assert rain(), "without a rain sensor the weather decides, as before"
+    # The calendar's rows follow people_order, with anyone left out last
+    page.evaluate("config.people_order = ['Sam', 'Alex']; card.setConfig(config); push()"); page.locator("nav button", has_text="Calendar").click(); settle()
+    text = page.locator("main > section").first.inner_text(); assert text.index("\nSam\n") < text.index("\nAlex\n") < text.index("\nJo\n"), text
     assert not errors, errors
     browser.close()
 print("door and rain: fine")
