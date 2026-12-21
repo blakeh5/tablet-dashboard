@@ -109,7 +109,7 @@ function energyPage(app, page, settings) {
     update();
     return !failed;
   }, SLOT);
-  const skies = poller(app, async () => { weather = await loadWeather(app.hass, home.weather, Date.now()); update(); return weather.length > 0 || !home.weather; }, 15 * 60000, 60000);
+  const skies = poller(app, async () => { weather = await loadWeather(app.hass, home.weather, Date.now(), home.rain); update(); return weather.length > 0 || !home.weather; }, 15 * 60000, 60000);
 
   const adviceAttrs = () => { const s = app.config.advice; return s && !problem(app.hass, s.entity) ? app.hass.states[s.entity].attributes : null; };
 
@@ -619,7 +619,7 @@ function energyPage(app, page, settings) {
     // Past midnight, a replay left open belongs to the wrong day.
     if (state.at != null && (state.at < dayStart() || state.at >= dayEnd())) { clearInterval(playing); playing = 0; state.day = 'today'; state.at = null; }
     const time = state.at ?? now;
-    const look = scene.update(state.at == null ? null : { time, condition: weatherAt(weather, time), flow: flowOf(reading(time)) });
+    const look = scene.update(state.at == null ? null : { time, ...weatherAt(weather, time), flow: flowOf(reading(time)) });
     setStyle(title, 'color', look.ink);
     setText(when, state.at == null ? `Now, ${formatTime(new Date(now))}` : `${state.day === 'today' ? '' : 'Yesterday, '}${formatTime(new Date(time))}${time > now ? ', forecast' : ''}`);
     drawChart();

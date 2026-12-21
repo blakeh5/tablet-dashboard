@@ -4,6 +4,8 @@ const isBox = (box) => Array.isArray(box) && box.length === 4 && box.every((n) =
 const isShape = (shape) => Array.isArray(shape) && shape.length >= 3 && shape.every((p) => Array.isArray(p) && p.length === 2 && p.every((n) => typeof n === 'number'));
 
 function checkHome(home, fail) {
+  if (home.rain != null && typeof home.rain !== 'string') fail('home: "rain" must be a rain sensor');
+  if (home.door_sound != null && home.door_sound !== false && !(asList(home.door_sound).length && asList(home.door_sound).every((id) => typeof id === 'string'))) fail('home: "door_sound" must be a doorbell sensor, a list of them, or false');
   if (home.camera_card != null && typeof home.camera_card?.type !== 'string') fail('home: "camera_card" must be a card\'s settings with its "type"');
   const need = (group, keys) => {
     if (home[group]) for (const key of keys) if (!home[group][key]) fail(`home: "${group}" needs "${key}"`);

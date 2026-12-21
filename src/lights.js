@@ -41,7 +41,7 @@ function toggleButton(cls, label, onclick) {
 
 // The house picture with a button on each front light.
 function lightsScene(app, home, front) {
-  const scene = createScene(app, { weather: home.weather, pictures: home.pictures, front_lights: front });
+  const scene = createScene(app, { weather: home.weather, rain: home.rain, pictures: home.pictures, front_lights: front });
   const { isOn, power, run } = frontControls(app, front);
   const spots = Object.entries(SPOTS).filter(([key]) => front[key]).map(([key, [x, y]]) => {
     const dot = h('span', { class: 'dot' });

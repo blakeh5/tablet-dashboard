@@ -73,6 +73,7 @@ Every part is optional. A part without settings says "Not set up".
 ```yaml
   home:
     weather: weather.example_hourly       # the sky, rain and current temperature
+    rain: sensor.example_rain_now         # optional: a rain gauge or rain sensor; rain is then drawn only while it reads any, not from the forecast
     forecast: weather.example             # daily forecast
     hot_day: 35                           # today's and tomorrow's bars turn orange at this high
     humidity: sensor.example_outside_humidity   # optional: outside humidity; else the weather entity's own
@@ -114,6 +115,7 @@ Every part is optional. A part without settings says "Not set up".
     alarm: true                           # optional: show the alarm button under the camera
     door_alert: [binary_sensor.example_visitor, binary_sensor.example_person]   # optional: these fill the screen with the door; false turns it off
     door_alert_seconds: 60
+    door_sound: binary_sensor.example_visitor   # optional: the doorbell that turns the sound on; false keeps it silent
     attention:                            # Needs attention, at the top of Home
       warnings: sensor.example_warnings   # a weather warnings sensor (the BOM's)
       leaks: [{ name: Dishwasher, entity: binary_sensor.example_water }]
@@ -135,7 +137,7 @@ A tile whose device has been unavailable for `offline_hours` shows only to the o
 
 The house picture shows the sky, the house and the advice. Tap it for Energy. Home's picture has no energy lines, inverter or battery; those are on the Energy page.
 
-When the doorbell rings or a person is seen at the door, the front door picture fills Home for `door_alert_seconds` (60), with a Close button. By default this follows the doorbell (visitor) and person sensors in the Cameras page's `detect` list for Home's `camera`; `door_alert` gives other sensors, or `false` turns it off. It only happens while Home is open.
+When the doorbell rings or a person is seen at the door, the front door picture fills Home for `door_alert_seconds` (60), with a Close button. By default this follows the doorbell (visitor) and person sensors in the Cameras page's `detect` list for Home's `camera`; `door_alert` gives other sensors, or `false` turns it off. It only happens while Home is open. The door's sound is off, and comes on for the same time only when the doorbell is pressed (not for a person); Close ends it.
 
 The calendar card lists events from today and the next 6 days, as many as fit.
 
