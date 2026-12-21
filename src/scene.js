@@ -216,12 +216,18 @@ function energyLabels({ solar, house, battery, grid, level }) {
   };
 }
 
+// Today's grid total in whole kWh, such as "IN 12kWh · OUT 4kWh". A side that rounds to nothing is left out.
+function gridToday(hass, t) {
+  return [['IN', t?.bought], ['OUT', t?.sold]].map(([word, id]) => [word, Math.round(numberOf(hass, id) ?? 0)])
+    .filter(([, n]) => n > 0).map(([word, n]) => `${word} ${n}kWh`).join(' · ');
+}
+
 // Today's kWh for one energy label: { solar, house, bought, sold, charged, discharged } sensors, each optional.
 function todayText(hass, t, id) {
   const v = (key) => { const n = numberOf(hass, t[key]); return n == null ? null : n.toFixed(1); };
   const pair = (a, b) => { const x = v(a); const y = v(b); return x == null && y == null ? '' : [x != null ? `in ${x}` : '', y != null ? `out ${y}` : ''].filter(Boolean).join(' · ') + ' kWh today'; };
   if (id === 'solar' || id === 'house') return v(id) == null ? '' : `${v(id)} kWh today`;
-  if (id === 'grid') return pair('bought', 'sold');
+  if (id === 'grid') return gridToday(hass, t);
   if (id === 'battery') return pair('charged', 'discharged');
   return '';
 }
