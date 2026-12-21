@@ -671,9 +671,10 @@ button.en-bar,button.en-row,button.en-figure,.en-open{width:100%}
 .air-smart-top{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:40px}
 .air-smart-top b{font-size:18px;line-height:1.2}
 .air-smart-top button{height:40px;padding:0 14px;border-radius:10px;background:var(--card);font-weight:600;font-size:16px;white-space:nowrap}
-.air-smart-holds{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-size:16px;line-height:1.3}
+.air-smart-holds{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:6px;font-size:14px;line-height:1.25;color:var(--mute)}
 .air-smart-holds[hidden]{display:none}
-.air-smart-holds button{height:40px;padding:0 14px;border-radius:10px;background:var(--card);font-weight:600;font-size:16px;white-space:nowrap;flex:none}
+.air-smart .air-smart-small{height:32px;padding:0 10px;border-radius:8px;background:var(--card);font-weight:600;font-size:14px;white-space:nowrap;flex:none}
+.air-smart .air-smart-small[hidden]{display:none}
 .air-smart p{margin:6px 0 0;font-size:16px;line-height:1.3}
 .air-smart p:empty{display:none}
 .air-floor{min-width:0;min-height:0}
@@ -738,7 +739,7 @@ button.en-bar,button.en-row,button.en-figure,.en-open{width:100%}
 .think-flag span{flex:1}
 .think-flag.practice{box-shadow:inset 0 0 0 3px #8a6df2}
 .think-flag.paused{box-shadow:inset 0 0 0 3px #ffc65c}
-.think-sheet .think-flag button{height:44px;padding:0 14px;border-radius:10px;background:var(--card);white-space:nowrap;flex:none}
+.think-sheet .think-flag button{height:34px;padding:0 10px;font-size:14px;border-radius:10px;background:var(--card);white-space:nowrap;flex:none}
 .think-reasons{display:flex;flex-direction:column}
 .think-reason{display:grid;grid-template-columns:92px minmax(0,1fr);gap:10px;padding:9px 0;border-top:1px solid var(--line);font-size:17px;line-height:1.3}
 .think-reason b{font-weight:600}
@@ -1368,3 +1369,20 @@ button.motion-room:active:not([aria-disabled=true]){transform:none}
 .ph-motion[hidden]{display:none}
 .ph-motion .motion-name{font-size:11px}
 .ph-motion .motion-when{font-size:12px}
+
+.hb-sheet{width:min(520px,calc(100% - 32px));max-height:calc(100% - 40px);overflow:auto;gap:12px}
+.hb-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hb-head h2{margin:0;font-size:22px}
+.sheet .hb-close{height:40px;padding:0 14px;font-size:15px}
+.hb-body{display:flex;flex-direction:column;gap:12px}
+.hb-part{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:14px;background:var(--raise)}
+.hb-part-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.hb-part h3{margin:0;font-size:17px}
+.sheet .hb-part-head button{height:34px;padding:0 12px;border-radius:9px;background:var(--card);font-size:14px;white-space:nowrap}
+.sheet p.hb-lead,.sheet p.hb-note{margin:0;text-align:left;font-size:14px;line-height:1.3}
+.sheet p.hb-lead{color:var(--ink)}
+.hb-row{display:grid;grid-template-columns:1fr auto;column-gap:10px;align-items:baseline;font-size:15px;padding:3px 0;border-top:1px solid var(--line)}
+.hb-row b{font-weight:600;white-space:nowrap}
+.hb-row em{font-style:normal;color:var(--mute);white-space:nowrap}
+.hb-row small{grid-column:1/-1;font-size:13px;color:var(--mute)}
+.sheet .hb-all{height:44px;font-size:15px}

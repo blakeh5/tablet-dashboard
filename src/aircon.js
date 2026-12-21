@@ -219,11 +219,13 @@ function airconPage(app, page, settings) {
     runFor(app, 'Smart AC', [{ action: on ? 'homeassistant.turn_off' : 'homeassistant.turn_on', target: { entity_id: smart.enabled } }]);
   }, h('i', {}));
   const smartTitle = h('b', {});
-  const smartButton = pushButton({}, () => runFor(app, 'Smart AC', asList(pausedUntil() ? smart.resume : smart.pause)));
+  // Pause, or once paused Hand back…, which opens what Smart AC would do before handing back.
+  const smartButton = pushButton({ class: 'air-smart-small' }, () => (pausedUntil() && app.handback ? app.openHandback() : runFor(app, 'Smart AC', asList(pausedUntil() ? smart.resume : smart.pause))));
   const smartLine = h('p', {});
+  // Set by hand: a small line, and a small Hand back button that opens what Smart AC would do (app.handback).
   const holdsText = h('span', {});
-  const holdsButton = smart?.resume_manual ? pushButton({}, () => runFor(app, 'Smart AC', asList(smart.resume_manual)), 'Hand back dampers and fans') : null;
-  const holdsRow = holdsButton ? h('div', { class: 'air-smart-holds', hidden: '' }, holdsText, holdsButton) : null;
+  const holdsButton = app.handback ? pushButton({ class: 'air-smart-small' }, () => app.openHandback(), 'Hand back…') : null;
+  const holdsRow = h('div', { class: 'air-smart-holds', hidden: '' }, holdsText, holdsButton);
   // Why it wants what it wants: the line and a button open Smart AC thinking.
   const whyButton = app.thinking ? h('button', { type: 'button', class: 'air-why', 'aria-label': 'Why', onclick: () => app.openThinking() },
     svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.2, 'stroke-linecap': 'round', 'aria-hidden': 'true' },
@@ -455,15 +457,14 @@ function airconPage(app, page, settings) {
       setAttr(smartSwitch, 'aria-disabled', !app.connected || Boolean(problem(hass, smart.enabled)));
       setText(smartTitle, !on ? 'Off' : until ? `Paused until ${formatTime(until)}` : 'In control');
       smartButton.hidden = !on;
-      setText(smartButton, until ? 'Hand back now' : 'Pause');
+      setText(smartButton, until ? (app.handback ? 'Hand back…' : 'Hand back now') : 'Pause');
       setAttr(smartButton, 'aria-disabled', !app.connected);
       setText(smartLine, on ? planLine(Boolean(until)) : 'The air con only changes when you change it.');
-      if (holdsRow) {
-        const held = on ? [...damperHolds().map((x) => `${x.zone} damper`), ...rooms.filter((r) => r.fan?.manual && hass.states[r.fan.manual]?.state === 'on').map((r) => `${r.name} fan`)] : [];
-        holdsRow.hidden = !held.length;
-        setText(holdsText, held.length ? `Set by you: ${held.join(', ')}` : '');
-        setAttr(holdsButton, 'aria-disabled', !app.connected);
-      }
+      const held = on ? (app.handback ? app.handback.heldNames() : damperHolds().map((x) => `${x.zone} damper`)) : [];
+      holdsRow.hidden = !held.length;
+      setText(holdsText, held.length ? `Set by you: ${held.join(', ')}` : '');
+      // When paused the button above already opens Hand back.
+      if (holdsButton) holdsButton.hidden = Boolean(until) || !smart.resume_manual;
     }
 
     placeGroups();
