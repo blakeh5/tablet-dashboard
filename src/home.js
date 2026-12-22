@@ -115,7 +115,8 @@ function nowCard(app, settings) {
     const degreesNow = st?.attributes.temperature;
     const sun = app.hass.states[app.config.sun || 'sun.sun'];
     const night = sun?.state === 'below_horizon';
-    const words = night && st?.state === 'sunny' ? 'clear' : WEATHER[st?.state] || '';
+    const condition = conditionNow(app, settings.weather);
+    const words = night && condition === 'sunny' ? 'clear' : WEATHER[condition] || '';
     const wet = humidNote(outsideHumidity(app.hass, settings), app.config.humidity_range);
     const nowKey = JSON.stringify([degreesNow == null ? null : Math.round(degreesNow), words, wet]);
     if (nowKey !== drawnNow) {

@@ -402,12 +402,13 @@ function phoneHome(app, page, settings) {
         const looks = wx.ids.chips.map((c) => [c, chipLook(hass, c)]).filter(([, look]) => look);
         const uvLook = looks.find(([c]) => c.kind === 'uv');
         const wet = humidNote(outsideHumidity(hass, app.config.pages?.home || {}), app.config.humidity_range);
-        const key = JSON.stringify([wet, st?.state, st?.attributes.temperature, night, r && [r.top.at, r.top.t, r.low.at, r.low.t], next, looks.map(([, l]) => l)]);
+        const condition = conditionNow(app, wx.ids.nowId);
+        const key = JSON.stringify([wet, st?.state, condition, st?.attributes.temperature, night, r && [r.top.at, r.top.t, r.low.at, r.low.t], next, looks.map(([, l]) => l)]);
         if (key === drawn) return;
         drawn = key;
-        pic.replaceChildren(wxIcon(st?.state, 34, night));
+        pic.replaceChildren(wxIcon(condition, 34, night));
         setText(deg, phTemp(st?.attributes.temperature));
-        words.replaceChildren(problem(hass, wx.ids.nowId) || wxWords(st?.state, night), ...(wet ? [h('span', { class: 'wx-humid', 'data-tone': wet.tone }, wet.text)] : []));
+        words.replaceChildren(problem(hass, wx.ids.nowId) || wxWords(condition, night), ...(wet ? [h('span', { class: 'wx-humid', 'data-tone': wet.tone }, wet.text)] : []));
         if (uvLook) paintPill(uv, uvLook[1].text.replace(/^UV (\d+).*/, 'UV $1'), 'own', uvLook[1].colour); else uv.hidden = true;
         range.replaceChildren(...(r ? [
           h('span', {}, 'Top ', h('b', { class: r.top.t >= wx.ids.hot ? 'ph-hot' : '' }, phTemp(r.top.t)), ' ', h('span', { class: 'mute' }, phWhen(r.top.at))),
@@ -1022,12 +1023,13 @@ function phoneWeather(app, page, settings) {
     const hours = wx.hours();
     const days = wx.days();
     const looks = wx.ids.chips.map((c) => [c, chipLook(hass, c)]).filter(([, look]) => look);
-    const key = JSON.stringify([st?.state, a.temperature, a.humidity, a.apparent_temperature, night, hours.length && [hours[0].at, hours.length], days.map((d) => d.f), looks.map(([, l]) => l), Math.floor(Date.now() / (15 * 60000))]);
+    const condition = conditionNow(app, wx.ids.nowId);
+    const key = JSON.stringify([st?.state, condition, a.temperature, a.humidity, a.apparent_temperature, night, hours.length && [hours[0].at, hours.length], days.map((d) => d.f), looks.map(([, l]) => l), Math.floor(Date.now() / (15 * 60000))]);
     if (key === drawn) return;
     drawn = key;
-    pic.replaceChildren(wxIcon(st?.state, 48, night));
+    pic.replaceChildren(wxIcon(condition, 48, night));
     setText(big, phTemp(a.temperature));
-    setText(words, problem(hass, wx.ids.nowId) || wxWords(st?.state, night));
+    setText(words, problem(hass, wx.ids.nowId) || wxWords(condition, night));
     setText(extra, [a.apparent_temperature != null ? `Feels like ${Math.round(a.apparent_temperature)}°` : '', a.humidity != null ? `Humidity ${Math.round(a.humidity)}%` : ''].filter(Boolean).join(' · '));
     const r = wx.range();
     topFig.replaceChildren(h('b', {}, 'Top, next 24 h'), h('strong', { class: r && r.top.t >= wx.ids.hot ? 'ph-hot' : '' }, phTemp(r?.top.t)), h('span', { class: 'mute' }, r ? `about ${phWhen(r.top.at)}` : ''));
