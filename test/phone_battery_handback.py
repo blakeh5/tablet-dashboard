@@ -25,19 +25,31 @@ with sync_playwright() as p:
       card.setConfig(config); push(); }""")
     page.clock.run_for(200); page.wait_for_timeout(200)
 
-    def battery(charge, discharge):
+    # (buy, sell, charge, discharge) -> the battery and grid figures shown, and which way the bar shines.
+    def flows(buy, sell, charge, discharge):
         kw = "{unit_of_measurement: 'kW'}"
-        page.evaluate(f"push({{'sensor.in': st('{charge}', {kw}), 'sensor.out': st('{discharge}', {kw})}})")
+        page.evaluate(f"push({{'sensor.buy': st('{buy}', {kw}), 'sensor.sell': st('{sell}', {kw}), 'sensor.in': st('{charge}', {kw}), 'sensor.out': st('{discharge}', {kw})}})")
         page.clock.run_for(100)
-        rate = page.locator(".ph-rate")
-        return page.locator(".ph-energy .ph-meter").get_attribute("data-flow"), rate.inner_text() if rate.is_visible() else None
+        figs = page.locator(".ph-energy .ph-fig:visible").all()[2:]
+        return ([(f.locator("b").inner_text(), f.locator("strong").inner_text(), f.locator("strong").get_attribute("data-tone") or "") for f in figs],
+                page.locator(".ph-energy .ph-meter").get_attribute("data-flow") or "")
 
     assert page.locator(".ph-batt").is_visible()
-    assert battery("2.14", "0") == ("in", "Charging 2.1 kW")
-    page.screenshot(path=str(OUT / "phone-battery-charging.png"))
-    assert battery("0", "1.52") == ("out", "Discharging 1.5 kW")
-    assert battery("0", "0.02") == ("", "Idle")
-    assert battery("unavailable", "unavailable") == ("", None)
+    assert flows("0", "3.2", "2.14", "0") == ([("Battery", "+2.1 kW", "charge"), ("Grid", "+3.2 kW", "")], "in")
+    assert flows("12.4", "0", "0", "10.5") == ([("Battery", "\u221210.5 kW", "draw"), ("Grid", "\u221212.4 kW", "draw")], "out")
+    # Four figures: evenly spaced, and nothing cut off, down to a narrow phone.
+    for width in (390, 320):
+        page.set_viewport_size({"width": width, "height": 844}); page.clock.run_for(100); page.wait_for_timeout(100)
+        boxes = page.evaluate("""() => [...document.querySelector('tablet-dashboard-screen').shadowRoot.querySelectorAll('.ph-figs .ph-fig strong')]
+          .map((e) => [e.getBoundingClientRect().width, e.scrollWidth, e.parentElement.getBoundingClientRect().width])""")
+        assert len(boxes) == 4 and len({round(b[2]) for b in boxes}) == 1 and all(b[1] <= b[2] + 0.5 for b in boxes), (width, boxes)
+        page.locator(".ph-energy").screenshot(path=str(OUT / f"phone-four-{width}.png"))
+    page.set_viewport_size({"width": 390, "height": 844})
+    assert flows("0", "0", "0", "1.52") == ([("Battery", "\u22121.5 kW", "draw")], "out")
+    assert flows("0", "3.2", "0", "0.02") == ([("Grid", "+3.2 kW", "")], "")
+    assert flows("2.4", "0", "0", "0") == ([("Grid", "\u22122.4 kW", "draw")], "")
+    assert flows("0", "0", "0", "0") == ([("Battery", "0 kW", "")], "")
+    assert flows("unavailable", "unavailable", "unavailable", "unavailable") == ([("Battery", "\u2013", "")], "")
 
     page.locator("nav button", has_text="Air con").click(); page.clock.run_for(200)
     button = page.locator(".air-smart-holds button", has_text="Hand back")

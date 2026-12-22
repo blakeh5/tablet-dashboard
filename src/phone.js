@@ -254,6 +254,22 @@ function phMovement(app, cams, onChange) {
   return { list: () => events, loaded: () => loaded, has: detects.length > 0, watch, start: () => poll.start(), stop: () => poll.stop() };
 }
 
+// Home's battery and grid figures: + into the battery or out to the grid, − the other way. Both show while
+// both are flowing; otherwise only the one that is, and the battery when neither is.
+function phFlowFigures(buy, sell, charge, discharge) {
+  const signed = (into, out) => (into == null && out == null ? null : (into ?? 0) > 0.05 ? into : (out ?? 0) > 0.05 ? -out : 0);
+  const battery = signed(charge, discharge);
+  const grid = signed(sell, buy);
+  const figure = (value, inTone) => ({
+    tone: !value ? '' : value < 0 ? 'draw' : inTone,
+    text: value == null ? '–' : !value ? '0 kW' : `${value > 0 ? '+' : '−'}${kw(Math.abs(value))}`,
+  });
+  return {
+    battery: { ...figure(battery, 'charge'), show: Boolean(battery) || !grid },
+    grid: { ...figure(grid, ''), show: Boolean(grid) },
+  };
+}
+
 // ---- Home
 
 // The alarm a phone page uses: the Cameras page's `alarm`, else its alarm status line.
@@ -412,12 +428,11 @@ function phoneHome(app, page, settings) {
     const bar = h('i', {});
     const pct = h('b', { class: 'ph-pct' });
     const meter = h('div', { class: 'ph-meter' }, bar);
-    const rate = h('div', { class: 'ph-rate', hidden: '' });
-    const figs = ['Solar', 'House', 'Grid'].map((name) => ({ name, value: h('strong', {}) }));
+    const figs = ['Solar', 'House', 'Battery', 'Grid'].map((name) => { const value = h('strong', {}); return { value, el: h('div', { class: 'ph-fig' }, h('b', {}, name), value) }; });
     const reason = h('div', { class: 'ph-note' });
     const el = h('button', { class: 'ph-card ph-energy', type: 'button', onclick: () => app.open('energy') },
-      phHead('Energy', advice), h('div', { class: 'ph-meter-row' }, h('span', { class: 'ph-batt', role: 'img', 'aria-label': 'Battery' }, icon(PH_BATTERY, 22)), meter, pct), rate,
-      h('div', { class: 'ph-g3' }, figs.map((f) => h('div', { class: 'ph-fig' }, h('b', {}, f.name), f.value))), reason);
+      phHead('Energy', advice), h('div', { class: 'ph-meter-row' }, h('span', { class: 'ph-batt', role: 'img', 'aria-label': 'Battery' }, icon(PH_BATTERY, 22)), meter, pct),
+      h('div', { class: 'ph-figs' }, figs.map((f) => f.el)), reason);
     cards.push(el);
     parts.push({
       update() {
@@ -429,14 +444,16 @@ function phoneHome(app, page, settings) {
         const discharge = kilowatts(hass, energy.discharge);
         const flow = (charge ?? 0) > 0.05 ? 'in' : (discharge ?? 0) > 0.05 ? 'out' : '';
         setAttr(meter, 'data-flow', flow);
-        rate.hidden = charge == null && discharge == null;
-        setText(rate, flow === 'in' ? `Charging ${kw(charge)}` : flow === 'out' ? `Discharging ${kw(discharge)}` : 'Idle');
         const buy = kilowatts(hass, energy.buy);
         const sell = kilowatts(hass, energy.sell);
         setText(figs[0].value, kw(kilowatts(hass, energy.solar)));
         setText(figs[1].value, kw(kilowatts(hass, energy.load)));
-        // Neither reading: say so, rather than showing a quiet 0 kW.
-        setText(figs[2].value, buy == null && sell == null ? '–' : (sell ?? 0) > 0.05 ? `${kw(sell)} out` : (buy ?? 0) > 0.05 ? `${kw(buy)} in` : '0 kW');
+        const flows = phFlowFigures(buy, sell, charge, discharge);
+        for (const [fig, now] of [[figs[2], flows.battery], [figs[3], flows.grid]]) {
+          fig.el.hidden = !now.show;
+          setText(fig.value, now.text);
+          setAttr(fig.value, 'data-tone', now.tone);
+        }
         if (app.config.advice) {
           const now = adviceNow(app);
           paintPill(advice, now.title, now.tone, now.colour);
