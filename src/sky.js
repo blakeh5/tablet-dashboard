@@ -32,8 +32,39 @@ function skyReading(app, settings, key) {
   return null;
 }
 
-// The weather to draw. `moment` is another time being replayed; `hourly` is this hour's forecast condition.
-function skyWeather(app, settings, moment, hourly) {
+// This hour's forecast condition, for weather entities whose own state is the whole day's. The forecast is fetched
+// once for the whole dashboard and again every half-hour; until it is there this gives nothing.
+function hourCondition(app, id) {
+  const now = Date.now();
+  const kept = app.skyHours?.id === id ? app.skyHours : (app.skyHours = { id, list: [], next: 0 });
+  if (now >= kept.next && app.connected) {
+    kept.next = now + 60000; // sooner again if it fails
+    app.hass.callService('weather', 'get_forecasts', { type: 'hourly' }, { entity_id: id }, false, true).then((result) => {
+      kept.list = asList(result.response[id]?.forecast).map((f) => ({ at: Date.parse(f.datetime), condition: f.condition }));
+      if (kept.list.length) kept.next = Date.now() + 30 * 60000;
+      if (app.running) app.update();
+    }).catch((err) => console.warn('Tablet Dashboard:', err));
+  }
+  return kept.list.findLast((f) => f.at <= now && f.at > now - 2 * HOUR && CONDITIONS[f.condition])?.condition;
+}
+
+// The condition to name and draw as "now", so the words agree with the house picture: the rain gauge decides
+// whether it is raining, and measured cloud cover how cloudy it is. `id` is the weather entity shown.
+function conditionNow(app, id) {
+  const home = app.config.pages.home || {};
+  const state = app.hass.states[id]?.state;
+  if (id !== home.weather || !CONDITIONS[state]) return state;
+  const w = skyWeather(app, home);
+  if (w.storm) return 'lightning-rainy';
+  if (w.rain) return w.rain >= 10 ? 'pouring' : CONDITIONS[w.condition]?.rain && !/^(lightning|pouring)/.test(w.condition) ? w.condition : 'rainy';
+  if (w.fog > 0.5) return 'fog';
+  const plain = ['sunny', 'clear-night', 'partlycloudy', 'cloudy'].includes(w.condition);
+  if (!CONDITIONS[w.condition]?.rain && !(plain && w.measured)) return w.condition;
+  return w.cloud < 0.2 ? 'sunny' : w.cloud < 0.7 ? 'partlycloudy' : 'cloudy';
+}
+
+// The weather to draw. `moment` is another time being replayed.
+function skyWeather(app, settings, moment) {
   const { states } = app.hass;
   const entity = states[settings.weather];
   const past = moment != null && moment.condition != null;
@@ -41,7 +72,7 @@ function skyWeather(app, settings, moment, hourly) {
   // Some weather entities (the BOM's) give the whole day's forecast as the weather now, so ask something closer to now.
   if (!past && entity?.attributes.condition_source === 'daily') {
     const other = asList(app.config.pages.weather?.station?.sources).map((s) => states[s.weather]?.state).find((c) => CONDITIONS[c]);
-    condition = hourly || other || condition;
+    condition = hourCondition(app, settings.weather) || other || condition;
   }
   const usual = CONDITIONS[condition] || CONDITIONS.sunny;
   const gauge = settings.rain && states[settings.rain];
@@ -59,7 +90,7 @@ function skyWeather(app, settings, moment, hourly) {
   const bearing = past ? null : wxBearing(skyReading(app, settings, 'wind_direction'))?.deg;
   const wind = now('wind') ?? usual.wind ?? 10;
   return {
-    condition, cloud, rain, storm, fog: Math.max(usual.fog || 0, thin), wind, gust: Math.max(now('gust') ?? 0, wind),
+    condition, cloud, measured: measured != null, rain, storm, fog: Math.max(usual.fog || 0, thin), wind, gust: Math.max(now('gust') ?? 0, wind),
     // West is on the left, so a westerly blows to the right.
     blow: bearing == null ? 1 : -Math.sin(bearing * Math.PI / 180) || 0.01,
     hot: past ? false : Number(entity?.attributes.temperature) >= 35,

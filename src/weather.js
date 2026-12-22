@@ -268,12 +268,13 @@ function weatherPage(app, page, settings) {
     list.push(['Sunrise', formatTime(new Date(sun.rise)), sunId], ['Sunset', formatTime(new Date(sun.set)), sunId]);
     const looks = (settings.chips || []).map((c) => [c.entity, chipLook(hass, c)]).filter(([, look]) => look);
     const where = settings.place ?? String(a.friendly_name || '').replace(/\s*(hourly|forecast|weather)\s*$/i, '');
-    const drawn = JSON.stringify([state?.state, temp, a.apparent_temperature, night, list, looks, where, problem(hass, nowId)]);
+    const condition = conditionNow(app, nowId);
+    const drawn = JSON.stringify([state?.state, condition, temp, a.apparent_temperature, night, list, looks, where, problem(hass, nowId)]);
     if (drawn === drawnNow) return;
     drawnNow = drawn;
-    nowIcon.replaceChildren(wxIcon(state?.state, 56, night));
+    nowIcon.replaceChildren(wxIcon(condition, 56, night));
     setText(nowDeg, temp == null ? '–' : `${Math.round(temp)}°`);
-    setText(nowWords, problem(hass, nowId) || wxWords(state?.state, night));
+    setText(nowWords, problem(hass, nowId) || wxWords(condition, night));
     setText(feels, a.apparent_temperature == null ? '' : `Feels like ${Math.round(a.apparent_temperature)}°`);
     setText(place, where);
     facts.replaceChildren(...list.slice(0, 6).map(([name, value, id, deg]) => historyTap(app, id, { class: 'wx-fact' },

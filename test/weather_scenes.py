@@ -47,6 +47,20 @@ with sync_playwright() as p:
             page.evaluate("push({'sensor.gust': st('20')})")
             for name in ["Lights", "Energy", "Home"]:
                 page.locator("nav button", has_text=name).click(); settle(3000)
+            # The words beside the temperature agree with the picture
+            words = page.locator(".top-weather .wx-now")
+            daily = "condition_source: 'daily'"
+            page.evaluate("push({'weather.other': st('cloudy', { cloud_coverage: 87 })})")
+            for state, gauge, attrs, want in [("lightning-rainy", "0.1", daily, "rain"), ("lightning-rainy", "0", daily, "cloudy"), ("lightning-rainy", "2", daily, "heavy rain"),
+                                              ("lightning-rainy", "0.1", "", "storms"), ("sunny", "0", "cloud_coverage: 5", "sunny"), ("fog", "0", "", "fog")]:
+                weather(state, gauge, attrs); assert words.inner_text().strip().endswith(want) and (want != "rain" or "heavy" not in words.inner_text()), (state, gauge, want, words.inner_text())
+            # This hour's forecast beats the whole-day one. The BOM gives local times with no time zone.
+            page.evaluate("""() => { const set = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(card), 'hass').set;
+              Object.defineProperty(card, 'hass', { configurable: true, set(v) { const old = v.callService; v.callService = (...a) => (a[2]?.type === 'hourly'
+                ? Promise.resolve({ response: { 'weather.now': { forecast: [['12:30', 'rainy'], ['13:00', 'lightning-rainy'], ['15:00', 'sunny']].map(([t, condition]) => ({ datetime: `2026-03-10T${t}:00`, condition })) } } }) : old(...a)); set.call(card, v); } }); push(); }""")
+            page.clock.fast_forward(31 * 60000); page.evaluate("push()"); settle()
+            assert weather("rainy", "0.1", daily)[1] == "storm" and "storms" in words.inner_text(), words.inner_text()
+            page.evaluate("push({'weather.now': st('rainy', { temperature: 20 }), 'weather.other': st('rainy', { temperature: 19.9, cloud_coverage: 87, wind_speed: 30, wind_bearing: 240, pressure: 1006.1, uv_index: 0 })})")
         # Every row of the station's table has one top edge and one height, so its line is straight
         page.evaluate("card.app ? card.app.openStation() : null")
         if not page.locator(".stn-table").is_visible():

@@ -278,17 +278,6 @@ function createScene(app, settings) {
   const el = h('div', { class: 'fill' }, sky, weather.back, house, weather.front, missing);
   let lastRain = 0; // when it was last seen raining
 
-  // This hour's forecast, for weather entities whose own state is the whole day's.
-  let hours = [];
-  const hourly = poller(app, async () => {
-    const id = settings.weather;
-    if (app.hass.states[id]?.attributes.condition_source !== 'daily') return true;
-    const result = await app.hass.callService('weather', 'get_forecasts', { type: 'hourly' }, { entity_id: id }, false, true);
-    hours = asList(result.response[id]?.forecast).map((f) => ({ at: Date.parse(f.datetime), condition: f.condition }));
-    return hours.length > 0;
-  }, 30 * 60000, 60000);
-  const thisHour = (now) => hours.findLast((f) => f.at <= now && f.at > now - 2 * HOUR && CONDITIONS[f.condition])?.condition;
-
   // Pictures in Home Assistant's media library need a signed address, so ask for one each time.
   const pictures = poller(app, async () => {
     const todo = Object.entries(layers).filter(([key, img]) => settings.pictures?.[key] && img.hidden);
@@ -308,13 +297,13 @@ function createScene(app, settings) {
 
   return {
     el, sky, house,
-    show() { pictures.start(); hourly.start(); weather.show(); },
-    hide() { pictures.stop(); hourly.stop(); weather.hide(); },
+    show() { pictures.start(); weather.show(); },
+    hide() { pictures.stop(); weather.hide(); },
     // Shows now, or another moment: { time, condition, rain, flow }.
     update(moment) {
       const { hass, config } = app;
       const now = moment?.time ?? Date.now();
-      const outside = skyWeather(app, settings, moment, thisHour(now));
+      const outside = skyWeather(app, settings, moment);
       if (!moment && outside.rain) lastRain = now;
       const wet = outside.rain > 0 || (!moment && now >= lastRain && now - lastRain < DRY_MS);
       const look = sceneLook(now, sunTimes(hass, config.sun || 'sun.sun', now), outside, wet);
