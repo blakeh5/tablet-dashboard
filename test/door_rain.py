@@ -45,7 +45,7 @@ with sync_playwright() as p:
     push("'binary_sensor.door_visitor': st('off')"); push(f"'binary_sensor.door_visitor': {{...st('on'), {now}}}"); assert not silent()
     page.evaluate("window.old = video"); page.locator("nav button", has_text="Lights").click(); settle(); assert page.evaluate("old.muted"), "leaving Home ends it"
 
-    rain = lambda: page.locator(".rain").first.get_attribute("data-on") == "true"
+    rain = lambda: float(page.locator(".sky-front").first.get_attribute("data-rain")) > 0
     page.locator("nav button", has_text="Home").click(); settle()
     for weather, gauge, want in [("lightning-rainy", "0.0", False), ("lightning-rainy", "0.4", True), ("sunny", "0.2", True), ("sunny", "0", False), ("rainy", "unavailable", False), ("pouring", "on", True), ("rainy", "off", False)]:
         push(f"'weather.now': st('{weather}', {{temperature: 30}}), 'sensor.gauge': st('{gauge}')")

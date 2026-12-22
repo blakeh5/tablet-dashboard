@@ -29,7 +29,7 @@ function wxIcon(condition, size, night = false) {
   return el;
 }
 function wxWords(condition, night = false) {
-  const words = night && condition === 'sunny' ? 'clear' : WEATHER[condition]?.[1] || '';
+  const words = night && condition === 'sunny' ? 'clear' : WEATHER[condition] || '';
   return words ? words[0].toUpperCase() + words.slice(1) : '';
 }
 

@@ -101,8 +101,8 @@ button.cover:active:not([aria-disabled=true]){transform:none;background:rgba(128
 .card button{pointer-events:auto}
 
 .scene{position:relative;flex:1;min-height:396px;border-radius:20px;overflow:hidden;isolation:isolate}
-.sun{position:absolute;width:46px;height:46px;margin:-23px;border-radius:50%}
-.clouds{position:absolute;left:0;top:0;width:100%;height:60%}
+.sky-front{pointer-events:none}
+.damp{background:linear-gradient(rgba(74,90,108,.5),rgba(88,108,130,.34) 45%,rgba(60,74,90,.46));pointer-events:none;transition:opacity 4s}
 .house{position:absolute;left:0;bottom:0;width:100%;aspect-ratio:1672/941}
 .beam{position:absolute}
 .lines{position:absolute;inset:0;width:100%;height:100%;will-change:transform}
@@ -110,16 +110,14 @@ button.cover:active:not([aria-disabled=true]){transform:none;background:rgba(128
 .scene-battery{cursor:pointer}
 .flow[data-on=false]{display:none}
 @keyframes flow{to{stroke-dashoffset:-28}}
-.rain{position:absolute;inset:-50px;pointer-events:none;background:repeating-linear-gradient(100deg,transparent 0 13px,rgba(220,235,255,.55) 13px 14px,transparent 14px 31px);-webkit-mask:repeating-linear-gradient(0deg,#000 0 16px,transparent 16px 44px);mask:repeating-linear-gradient(0deg,#000 0 16px,transparent 16px 44px);animation:rain .45s linear infinite}
-.rain[data-on=false]{display:none}
-@keyframes rain{from{transform:translate(8px,-44px)}to{transform:none}}
-@media (prefers-reduced-motion:reduce){.flow,.rain{animation:none}}
+@media (prefers-reduced-motion:reduce){.flow{animation:none}}
 .energy-label,.scene-note,.camera-note{position:absolute;background:#162231;color:#fff;border-radius:10px;padding:5px 10px;font-size:16px;font-weight:600;line-height:1.25;white-space:nowrap}
 .energy-label{transform:translate(-50%,-50%);z-index:1;border:0}
 .energy-today{display:block;font-size:13px;font-weight:500;line-height:1.2;opacity:.72;text-align:center}
 .energy-today[hidden]{display:none}
 button.energy-label:active:not([aria-disabled=true]){transform:translate(-50%,-50%) scale(.97)}
 .energy-label::after{content:"";position:absolute;inset:-9px -4px}
+.energy-label,.house .spot{z-index:1} /* above the weather */
 .scene-note{left:50%;top:40%;transform:translateX(-50%)}
 .scene-text{position:absolute;pointer-events:none;font-size:17px;font-weight:500}
 .scene-text.left{left:18px;top:9px}
@@ -1270,14 +1268,15 @@ button.ph-card:active:not([aria-disabled=true]){transform:scale(.99)}
 .stn-card{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:14px;background:var(--raise)}
 .stn-mainhead{display:flex;align-items:center;gap:14px;flex-wrap:wrap;flex:none}
 .stn-mainhead .card-note{margin-left:auto;font-size:15px}
-.stn-table{display:grid;grid-template-columns:minmax(92px,auto) repeat(var(--stn-cols,3),minmax(0,1fr));align-items:baseline;font-size:17px}
-.stn-table>*{padding:6px 4px;border-top:1px solid var(--line)}
-.stn-table>.stn-corner,.stn-table>.stn-src{border-top:0;padding-top:0}
+.stn-table{display:grid;grid-template-columns:minmax(92px,auto) repeat(var(--stn-cols,3),minmax(0,1fr));font-size:17px}
+/* Every cell fills its row, so each row has one straight line above it */
+.stn-table>*{display:flex;align-items:center;min-height:42px;box-sizing:border-box;padding:6px 4px;border:0;border-top:1px solid var(--line);line-height:1.2}
+.stn-table>.stn-corner,.stn-table>.stn-src{border-top:0;padding-top:0;align-items:baseline}
 .stn-src{display:flex;gap:6px;align-items:baseline;font-size:15px;line-height:1.15;font-weight:700}
 .stn-src i,.stn-key i{flex:none;width:10px;height:10px;border-radius:50%;background:var(--c)}
 .stn-src small{display:block;font-weight:500;color:var(--mute);font-size:13px}
 .stn-name{color:var(--mute);font-size:15px}
-.sheet .stn-cell{height:auto;padding:6px 4px;border-radius:0;background:none;text-align:left;font-weight:600;white-space:nowrap}
+.sheet .stn-cell{height:auto;gap:4px;padding:6px 4px;border-radius:0;background:none;text-align:left;font-weight:600;white-space:nowrap}
 .stn-cell.none{color:var(--mute)}
 .sheet p.stn-text{margin:0;text-align:left;color:var(--ink);font-size:17px;line-height:1.3}
 .stn-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}

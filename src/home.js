@@ -82,6 +82,7 @@ function housePanel(app, settings, ...extra) {
   function update() {
     const look = scene.update();
     setStyle(ground, 'background', mixColour('#8c9a43', '#1b2618', look.n * 0.85));
+    setStyle(ground, 'filter', look.filter);
     advice?.update();
   }
   const el = h('section', { class: 'scene compact', 'aria-label': 'House' }, scene.el, outside, advice?.el, ...extra);
@@ -114,7 +115,7 @@ function nowCard(app, settings) {
     const degreesNow = st?.attributes.temperature;
     const sun = app.hass.states[app.config.sun || 'sun.sun'];
     const night = sun?.state === 'below_horizon';
-    const words = night && st?.state === 'sunny' ? 'clear' : WEATHER[st?.state]?.[1] || '';
+    const words = night && st?.state === 'sunny' ? 'clear' : WEATHER[st?.state] || '';
     const wet = humidNote(outsideHumidity(app.hass, settings), app.config.humidity_range);
     const nowKey = JSON.stringify([degreesNow == null ? null : Math.round(degreesNow), words, wet]);
     if (nowKey !== drawnNow) {

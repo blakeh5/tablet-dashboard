@@ -132,6 +132,12 @@ Home's layout: across the top, the time and weather, then **Needs attention**. D
 
 The top left card has the time and date, the weather now (with outside humidity only when it is outside `humidity_range`, as Humid or Dry), and today's and tomorrow's low and high, the high in orange from `hot_day`. Tap the weather for the Weather page.
 
+**The weather on the house picture** follows the weather now: cloud by how much of the sky is covered, rain by how hard it is falling (light drizzle to a downpour, leaning with the wind, with splashes and a wet driveway that stays wet for half an hour), storms with soft lightning, fog, leaves in gusts of 35 km/h or more, a rainbow when a light shower meets a low sun, a hot haze from 35°, and at night stars and the moon in its real phase. It needs no settings of its own:
+- Rain comes from `rain`. A gauge in mm is read as the last 5 minutes (as Netatmo gives it), one in mm/h as it is.
+- Cloud cover, wind, gusts and wind direction come from the weather station's sources, then the `weather` entity. Fog comes from the condition or a `visibility` under 5 km.
+- A `weather` entity whose own state is the whole day's forecast (`condition_source: daily`, as the BOM's) is not used for the sky; this hour's forecast is. Lightning is drawn when that says storms and it is raining, not from detected strikes.
+- With "reduce motion" on, the picture stands still.
+
 **Needs attention** shows, as chips: water `leaks` and current weather `warnings` first, then the notices, then, only for Home Assistant's owner (or the Devices page's `users`), low batteries (the "battery low" sensors that Battery Notes makes) and devices the dashboard uses that have been unavailable for `offline_hours`. The owner's chips carry a small person. Chips that don't fit give way to a "+N more" chip, which opens the whole list; tap a battery or offline chip for its list. With nothing to show, the card says "Nothing needs attention" and keeps its place. While music plays it shares the card: the song, the speaker, Pause and Next, on the right; with nothing else to show, the music has the whole card. A tap on the music anywhere but its buttons opens the Music page. `start` is accepted but not shown.
 
 A tile whose device has been unavailable for `offline_hours` shows only to the owner, as "Offline since" its day; others don't see it.
