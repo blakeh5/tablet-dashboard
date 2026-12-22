@@ -10,6 +10,7 @@ const PH_CLOSE = 'M6 6l12 12M18 6 6 18';
 const PH_SOLAR_FULL = 12; // kW that fills the Solar card
 const PH_HOUSE_FULL = 8; // kW that fills the House and Grid cards
 const PH_HOUR = 36e5;
+const PH_BATTERY = 'M3 7h15v10H3zM21 10.5v3M7 10.5v3M10.5 10.5v3';
 
 // Phone or tablet: the choice made on this device in Options, else the screen's width.
 function layoutChoice(config) {
@@ -410,10 +411,12 @@ function phoneHome(app, page, settings) {
     const advice = phPill();
     const bar = h('i', {});
     const pct = h('b', { class: 'ph-pct' });
+    const meter = h('div', { class: 'ph-meter' }, bar);
+    const rate = h('div', { class: 'ph-rate', hidden: '' });
     const figs = ['Solar', 'House', 'Grid'].map((name) => ({ name, value: h('strong', {}) }));
     const reason = h('div', { class: 'ph-note' });
     const el = h('button', { class: 'ph-card ph-energy', type: 'button', onclick: () => app.open('energy') },
-      phHead('Energy', advice), h('div', { class: 'ph-meter-row' }, h('div', { class: 'ph-meter' }, bar), pct),
+      phHead('Energy', advice), h('div', { class: 'ph-meter-row' }, h('span', { class: 'ph-batt', role: 'img', 'aria-label': 'Battery' }, icon(PH_BATTERY, 22)), meter, pct), rate,
       h('div', { class: 'ph-g3' }, figs.map((f) => h('div', { class: 'ph-fig' }, h('b', {}, f.name), f.value))), reason);
     cards.push(el);
     parts.push({
@@ -422,6 +425,12 @@ function phoneHome(app, page, settings) {
         const level = numberOf(hass, energy.battery);
         bar.style.width = `${Math.max(0, Math.min(100, level ?? 0))}%`;
         setText(pct, level == null ? '–' : `${Math.round(level)}%`);
+        const charge = kilowatts(hass, energy.charge);
+        const discharge = kilowatts(hass, energy.discharge);
+        const flow = (charge ?? 0) > 0.05 ? 'in' : (discharge ?? 0) > 0.05 ? 'out' : '';
+        setAttr(meter, 'data-flow', flow);
+        rate.hidden = charge == null && discharge == null;
+        setText(rate, flow === 'in' ? `Charging ${kw(charge)}` : flow === 'out' ? `Discharging ${kw(discharge)}` : 'Idle');
         const buy = kilowatts(hass, energy.buy);
         const sell = kilowatts(hass, energy.sell);
         setText(figs[0].value, kw(kilowatts(hass, energy.solar)));
@@ -1157,10 +1166,11 @@ class PhoneApp extends DashboardApp {
     this.advice = this.config.advice ? adviceSheet(this) : null;
     this.thinking = thinkingSheet(this);
     this.station = stationSheet(this);
+    this.handback = handbackSheet(this);
     this.stage = h('div', { class: 'stage', 'data-phone': '' },
       h('header', { class: 'ph-top' }, this.title, where, this.themeButton), this.main,
       h('nav', { class: 'ph-bar', 'aria-label': 'Pages' }, this.nav.map((n) => n.el)),
-      this.notice, this.toastEl, this.advice?.el, this.thinking?.el, this.station?.el, this.options);
+      this.notice, this.toastEl, this.advice?.el, this.thinking?.el, this.station?.el, this.handback?.el, this.options);
     this.root.append(h('style', {}, STYLE), this.stage);
     this.dropHold = watchHolds(this, this.root);
     this.main.addEventListener('click', (e) => {
@@ -1177,6 +1187,7 @@ class PhoneApp extends DashboardApp {
     this.advice?.update();
     this.thinking?.update();
     this.station?.update();
+    this.handback?.update();
   }
 
   // A phone stays on the page it was left on.
