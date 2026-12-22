@@ -1125,6 +1125,11 @@ button.ph-card:active:not([aria-disabled=true]){transform:scale(.99)}
 .ph-fig{display:flex;flex-direction:column;gap:2px;min-width:0}
 .ph-fig b{font-size:13px;color:var(--mute);font-weight:600}
 .ph-fig strong{font-size:18px;white-space:nowrap}
+/* Home's two to four figures share the width evenly, each centred under its name. */
+.ph-figs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px}
+.ph-figs .ph-fig{align-items:center;text-align:center}
+.ph-figs .ph-fig strong{font-size:min(18px,4.8vw)}
+.ph-fig[hidden]{display:none}
 .ph-fig strong[data-tone=charge]{color:var(--good)}
 .ph-fig strong[data-tone=draw]{color:var(--low)}
 .ph-energy .ph-note{margin-top:8px}
