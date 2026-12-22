@@ -1186,10 +1186,11 @@ class PhoneApp extends DashboardApp {
     this.thinking = thinkingSheet(this);
     this.station = stationSheet(this);
     this.handback = handbackSheet(this);
+    this.nightOff = nightOffSheet(this);
     this.stage = h('div', { class: 'stage', 'data-phone': '' },
       h('header', { class: 'ph-top' }, this.title, where, this.themeButton), this.main,
       h('nav', { class: 'ph-bar', 'aria-label': 'Pages' }, this.nav.map((n) => n.el)),
-      this.notice, this.toastEl, this.advice?.el, this.thinking?.el, this.station?.el, this.handback?.el, this.options);
+      this.notice, this.toastEl, this.advice?.el, this.thinking?.el, this.station?.el, this.handback?.el, this.nightOff?.el, this.options);
     this.root.append(h('style', {}, STYLE), this.stage);
     this.dropHold = watchHolds(this, this.root);
     this.main.addEventListener('click', (e) => {

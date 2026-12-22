@@ -42,7 +42,8 @@ class DashboardApp {
     this.thinking = thinkingSheet(this);
     this.station = stationSheet(this);
     this.handback = handbackSheet(this);
-    this.stage = h('div', { class: 'stage' }, h('nav', { 'aria-label': 'Pages' }, this.nav.map((n) => n.el), this.themeButton), this.main, this.notice, this.toastEl, this.advice?.el, this.thinking?.el, this.station?.el, this.handback?.el, this.options);
+    this.nightOff = nightOffSheet(this);
+    this.stage = h('div', { class: 'stage' }, h('nav', { 'aria-label': 'Pages' }, this.nav.map((n) => n.el), this.themeButton), this.main, this.notice, this.toastEl, this.advice?.el, this.thinking?.el, this.station?.el, this.handback?.el, this.nightOff?.el, this.options);
     this.root.append(h('style', {}, STYLE), this.stage);
     this.dropHold = watchHolds(this, this.root);
     // Vibrate on every control except the side buttons and theme button, which do their own.
@@ -149,6 +150,7 @@ class DashboardApp {
     this.thinking?.close();
     this.station?.close();
     this.handback?.close();
+    this.nightOff?.close();
     this.page = null;
     this.main.replaceChildren();
     this.host.remove();
@@ -231,7 +233,7 @@ class DashboardApp {
   touched() {
     clearTimeout(this.idleTimer);
     const minutes = this.config.idle_minutes ?? 5;
-    if (minutes > 0) this.idleTimer = setTimeout(() => { this.options.hidden = true; this.advice?.close(); this.thinking?.close(); this.station?.close(); this.handback?.close(); this.closeHistory(); this.open('home'); Object.values(this.built).forEach((p) => p.idle?.()); }, minutes * 60000);
+    if (minutes > 0) this.idleTimer = setTimeout(() => { this.options.hidden = true; this.advice?.close(); this.thinking?.close(); this.station?.close(); this.handback?.close(); this.nightOff?.close(); this.closeHistory(); this.open('home'); Object.values(this.built).forEach((p) => p.idle?.()); }, minutes * 60000);
   }
 
   // A sensor's first view already has its chart, and a close button, so it opens there.

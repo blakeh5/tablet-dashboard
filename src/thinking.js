@@ -410,7 +410,7 @@ function thinkingSheet(app) {
     if (control?.state === 'dry_run') out.push(h('div', { class: 'think-flag practice' }, h('span', {}, h('b', {}, 'Practice mode. '), 'Smart AC still plans, but sends nothing to the air con.')));
     if (!on) out.push(h('div', { class: 'think-flag off' }, h('span', {}, h('b', {}, 'Smart AC is off. '), 'The air con only changes when you change it.')));
     else if (until) {
-      out.push(h('div', { class: 'think-flag paused' }, h('span', {}, h('b', {}, `Paused until ${formatTime(until)}. `), attrs?.plan?.force ? `You are in control until then, except that it still runs the AC now: ${attrs.plan.reason || 'a room is past its limit'}.` : 'You are in control until then.'),
+      out.push(h('div', { class: 'think-flag paused' }, h('span', {}, h('b', {}, `Paused until ${formatTime(until)}. `), (attrs?.plan?.safety ?? attrs?.plan?.force) ? `You are in control until then, except that it still runs the AC now: ${attrs.plan.reason || 'a room is past its limit'}.` : 'You are in control until then.'),
         pushButton({}, () => (app.handback ? app.openHandback() : runFor(app, 'Smart AC', asList(s.smart.resume))), app.handback ? 'Hand back…' : 'Hand back now')));
     }
     const holds = asList(control?.attributes?.damper_holds).filter((x) => x?.zone);
@@ -424,7 +424,7 @@ function thinkingSheet(app) {
       setText(why, '');
       reasons.replaceChildren();
     } else {
-      setText(wantsLabel, !on ? 'If it were on, it would want' : until ? (plan?.force ? 'Even while paused, it wants' : 'When it takes over, it wants') : control?.state === 'dry_run' ? 'It would' : 'It wants');
+      setText(wantsLabel, !on ? 'If it were on, it would want' : until ? ((plan?.safety ?? plan?.force) ? 'Even while paused, it wants' : 'When it takes over, it wants') : control?.state === 'dry_run' ? 'It would' : 'It wants');
       setText(wants, thinkingWants(plan));
       setText(why, plan.reason ? thinkingText(plan.reason) : '');
       reasons.replaceChildren(...thinkingReasons(s, attrs).map(([name, text, extra]) => h('div', { class: 'think-reason' }, h('b', {}, name), h('span', {}, text, extra || null))));

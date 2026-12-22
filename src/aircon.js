@@ -193,7 +193,7 @@ function airconPage(app, page, settings) {
   let fanButtons = [];
   const setMode = (m) => {
     mode.set(m);
-    change({ action: 'climate.set_hvac_mode', target, data: { hvac_mode: m } });
+    change({ action: 'climate.set_hvac_mode', target, data: { hvac_mode: m } }).then((ok) => { if (ok && m === 'off') app.nightOff?.ask(); });
   };
   const setFan = (f) => {
     fan.set(f);
@@ -232,7 +232,9 @@ function airconPage(app, page, settings) {
       svg('circle', { cx: 12, cy: 12, r: 9.5 }), svg('path', { d: 'M9.4 9.3a2.7 2.7 0 1 1 3.8 2.5c-.8.3-1.2 1-1.2 1.8v.5' }), svg('circle', { cx: 12, cy: 17.2, r: 0.6, fill: 'currentColor' }))) : null;
   const smartText = app.thinking ? h('button', { type: 'button', class: 'air-smart-line', onclick: () => app.openThinking() }, smartLine) : smartLine;
   const smartBox = smart ? h('div', { class: 'air-smart' }, h('div', { class: 'air-smart-head' }, h('b', {}, 'Smart AC'), whyButton, smartSwitch), h('div', { class: 'air-smart-top' }, smartTitle, smartButton), smartText, holdsRow) : null;
-  if (smart) holdHistory(smartTitle.parentElement, smart.enabled);
+  // Held off because the windows are probably open: a button to say they're shut.
+  const shutButton = pushButton({ class: 'air-smart-small', hidden: '' }, () => runFor(app, 'Smart AC', [{ action: nightNow(app, smart?.plan)?.shut_action }]), 'Windows are shut');
+  if (smart) { smartBox.append(shutButton); holdHistory(smartTitle.parentElement, smart.enabled); }
 
   const changedBy = h('p', { class: 'air-by', hidden: '' }); // who last changed the air con, from the Smart AC log
 
@@ -257,7 +259,7 @@ function airconPage(app, page, settings) {
     const battery = energy?.proj_pct != null ? `, with the battery at ${Math.round(energy.proj_pct)}% by ${energy.proj_at || 'sunset'}` : '';
     const tier = energy?.tier || plan.tier;
     // Some plans (a bedroom past its night limit) run even while Smart AC is paused.
-    return `${paused ? (plan.force ? 'Even while paused, it wants' : 'When it takes over, it wants') : 'It wants'} ${what}${why}.${tier ? ` Energy is ${tier}${battery}.` : ''}`;
+    return `${paused ? ((plan.safety ?? plan.force) ? 'Even while paused, it wants' : 'When it takes over, it wants') : 'It wants'} ${what}${why}.${tier ? ` Energy is ${tier}${battery}.` : ''}`;
   }
 
   // ---- Rooms
@@ -461,11 +463,15 @@ function airconPage(app, page, settings) {
       setAttr(smartBox, 'data-smart', !on ? 'off' : until ? 'paused' : 'on');
       setAttr(smartSwitch, 'aria-checked', on);
       setAttr(smartSwitch, 'aria-disabled', !app.connected || Boolean(problem(hass, smart.enabled)));
-      setText(smartTitle, !on ? 'Off' : until ? `Paused until ${formatTime(until)}` : 'In control');
+      const night = on ? nightNow(app, smart.plan) : null;
+      const open = Boolean(until) && night?.windows === 'Open';
+      shutButton.hidden = Boolean(until) || !windowsHold(night);
+      setAttr(shutButton, 'aria-disabled', !app.connected);
+      setText(smartTitle, !on ? 'Off' : until ? `${open ? 'Off' : 'Paused'} until ${formatTime(until)}` : 'In control');
       smartButton.hidden = !on;
       setText(smartButton, until ? (app.handback ? 'Hand back…' : 'Hand back now') : 'Pause');
       setAttr(smartButton, 'aria-disabled', !app.connected);
-      setText(smartLine, on ? planLine(Boolean(until)) : 'The air con only changes when you change it.');
+      setText(smartLine, on ? (open && !hass.states[smart.plan]?.attributes.plan.safety ? `Windows open. Only a bedroom at ${Number(night.safety_limit)}° or more is cooled.` : planLine(Boolean(until))) : 'The air con only changes when you change it.');
       const held = on ? (app.handback ? app.handback.heldNames() : damperHolds().map((x) => `${x.zone} damper`)) : [];
       holdsRow.hidden = !held.length;
       setText(holdsText, held.length ? `Set by you: ${held.join(', ')}` : '');
