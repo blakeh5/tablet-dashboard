@@ -18,8 +18,9 @@ function rainRate(state, unit = '') {
   return n * (/^in/.test(unit) ? 25.4 : 1) * (/\//.test(unit) ? 1 : 12);
 }
 
-// 0 for dry to 1 for a downpour (40 mm an hour). Light rain (1 mm an hour) is about 0.2, moderate (5) about 0.5.
-function rainStrength(rate) { return rate > 0 ? Math.min(1, Math.log1p(rate) / Math.log1p(40)) : 0; }
+// 0 for dry to 1 for a downpour (40 mm an hour). Light rain (up to 2.5 mm an hour) stays under 0.2, moderate
+// (5) is about 0.3 and heavy (10 and up) starts at about 0.45.
+function rainStrength(rate) { return rate > 0 ? Math.min(1, (rate / 40) ** 0.6) : 0; }
 
 // The first reading of one kind (cloud, wind, gust, wind_direction) among the weather station's sources, then the Home weather entity.
 function skyReading(app, settings, key) {
@@ -346,7 +347,7 @@ function createSky(app, house) {
   // Rain falls in three depths. Harder rain has more drops, and they are longer, faster and brighter.
   function moveRain(seconds) {
     const k = live.rain;
-    const count = k < 0.02 ? 0 : Math.round(W * H / 1e5 * (14 + 330 * k ** 1.45) * pace);
+    const count = k < 0.02 ? 0 : Math.round(W * H / 1e5 * (9 + 330 * k ** 1.7) * pace);
     while (drops.length < count) drops.push({ x: Math.random(), y: Math.random(), z: Math.random(), dark: Math.random() < 0.4 });
     if (drops.length > count) drops.length = count;
     const fall = (430 + 520 * k) / H;
@@ -367,9 +368,9 @@ function createSky(app, house) {
     for (const d of drops) {
       if (d.z > 0.45 !== near) continue;
       const size = 0.55 + 0.6 * d.z;
-      const length = (11 + 24 * k) * size;
-      const width = (1.5 + 0.7 * k) * size;
-      g.globalAlpha = Math.min(1, (near ? 0.44 + 0.3 * k : 0.3 + 0.25 * k) * (0.6 + 0.5 * d.z));
+      const length = (8 + 28 * k) * size;
+      const width = (1.3 + 0.9 * k) * size;
+      g.globalAlpha = Math.min(1, (near ? 0.34 + 0.42 * k : 0.24 + 0.32 * k) * (0.6 + 0.5 * d.z));
       g.drawImage(d.dark && look.n < 0.6 ? art.dark : art.pale, d.x * (W + reach), d.y * tall - 50, width, length);
     }
     g.restore();
@@ -382,7 +383,7 @@ function createSky(app, house) {
     for (const s of splashes) s.age += seconds / s.life;
     splashes = splashes.filter((s) => s.age < 1);
     if (k < 0.02) return;
-    let due = (5 + 190 * k ** 1.35) * seconds * W / 1100 * pace;
+    let due = (3 + 190 * k ** 1.5) * seconds * W / 1100 * pace;
     while (due > 0) {
       if (due < 1 && Math.random() > due) break;
       due--;

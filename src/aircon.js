@@ -234,9 +234,11 @@ function airconPage(app, page, settings) {
   const smartBox = smart ? h('div', { class: 'air-smart' }, h('div', { class: 'air-smart-head' }, h('b', {}, 'Smart AC'), whyButton, smartSwitch), h('div', { class: 'air-smart-top' }, smartTitle, smartButton), smartText, holdsRow) : null;
   if (smart) holdHistory(smartTitle.parentElement, smart.enabled);
 
+  const changedBy = h('p', { class: 'air-by', hidden: '' }); // who last changed the air con, from the Smart AC log
+
   const acCard = h('section', { class: 'card air-card air-ac', 'aria-label': 'Air con' },
     h('div', { class: 'card-head' }, h('h2', {}, 'Air con'), outside),
-    status,
+    status, changedBy,
     h('div', { class: 'air-target' }, cooler, h('div', { class: 'air-goalbox' }, goal, house), warmer),
     h('div', {}, h('p', { class: 'air-label' }, 'Mode'), modeBox),
     h('div', {}, h('p', { class: 'air-label' }, 'Fan'), fanBox),
@@ -254,7 +256,8 @@ function airconPage(app, page, settings) {
     const energy = attrs.energy;
     const battery = energy?.proj_pct != null ? `, with the battery at ${Math.round(energy.proj_pct)}% by ${energy.proj_at || 'sunset'}` : '';
     const tier = energy?.tier || plan.tier;
-    return `${paused ? 'When it takes over, it wants' : 'It wants'} ${what}${why}.${tier ? ` Energy is ${tier}${battery}.` : ''}`;
+    // Some plans (a bedroom past its night limit) run even while Smart AC is paused.
+    return `${paused ? (plan.force ? 'Even while paused, it wants' : 'When it takes over, it wants') : 'It wants'} ${what}${why}.${tier ? ` Energy is ${tier}${battery}.` : ''}`;
   }
 
   // ---- Rooms
@@ -408,6 +411,9 @@ function airconPage(app, page, settings) {
     const fanNow = fan.get(attrs.fan_mode);
     setText(status, bad || (!running ? 'Off' : `${AIR_DOING[now] || MODES[now] || now} to ${step.value() ?? '–'}°${fanNow ? `, fan ${(AIR_FANS[fanNow] === 'Med' ? 'medium' : (AIR_FANS[fanNow] || fanNow).toLowerCase())}` : ''}`));
     setAttr(status, 'data-running', running);
+    const by = smart?.log ? lastChange(hass.states[smart.log]?.attributes) : '';
+    changedBy.hidden = !by;
+    setText(changedBy, by);
     setText(goal, bad ? '–' : `${step.value() ?? '–'}°`);
     setText(house, houseTemp ? `House ${degrees(numberOf(hass, houseTemp))}` : '');
     setAttr(acCard, 'data-off', !running);
