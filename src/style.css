@@ -654,6 +654,8 @@ button.en-bar,button.en-row,button.en-figure,.en-open{width:100%}
 .air-btns button[aria-pressed=true]{box-shadow:0 0 0 2px var(--card),0 0 0 5px var(--ink)}
 .air-timer{display:flex;align-items:center;justify-content:space-between;height:46px;border-radius:12px;background:var(--raise);padding:0 6px 0 14px;font-weight:600}
 .air-timer button{height:36px;padding:0 14px;border-radius:10px;background:var(--card);font-weight:600;font-size:16px}
+.air-by{margin:-4px 0 0;color:var(--mute);font-size:15px;line-height:1.25}
+.air-by[hidden]{display:none}
 .air-smart{margin-top:auto;border-radius:16px;padding:12px 14px;background:var(--raise);box-shadow:inset 0 0 0 3px var(--line)}
 .air-smart[data-smart=on]{box-shadow:inset 0 0 0 3px var(--good)}
 .air-smart[data-smart=paused]{box-shadow:inset 0 0 0 3px #ffc65c}
@@ -1387,6 +1389,11 @@ button.motion-room:active:not([aria-disabled=true]){transform:none}
 .hb-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .hb-head h2{margin:0;font-size:22px}
 .sheet .hb-close{height:40px;padding:0 14px;font-size:15px}
+.sheet.night-sheet>button{height:auto;min-height:60px;padding:10px 16px;display:flex;flex-direction:column;align-items:flex-start;gap:2px;text-align:left}
+.night-sheet>button b{font-size:18px}
+.night-sheet>button small{font-size:14px;font-weight:500;opacity:.85}
+.hb-lead:empty,.hb-note:empty{display:none}
+.air-smart>.air-smart-small{margin-top:8px}
 .hb-body{display:flex;flex-direction:column;gap:12px}
 .hb-part{display:flex;flex-direction:column;gap:6px;padding:12px 14px;border-radius:14px;background:var(--raise)}
 .hb-part-head{display:flex;align-items:center;justify-content:space-between;gap:8px}

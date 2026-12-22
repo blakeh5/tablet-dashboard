@@ -4,8 +4,8 @@
 // All of it comes from Home Assistant: the plan sensor (`smart.plan`) for now, and the log sensor
 // (`smart.log`, the last 10 of each kind) with Home Assistant's own history of it for earlier.
 
-const THINK_KINDS = { plan: 'Plan', did: 'Smart', you: 'You', advice: 'Advice' };
-const THINK_FILTERS = [['all', 'All'], ['plan', 'Plans'], ['did', 'Smart'], ['you', 'You']];
+const THINK_KINDS = { plan: 'Plan', did: 'Smart', you: 'By hand', advice: 'Advice' };
+const THINK_FILTERS = [['all', 'All'], ['plan', 'Plans'], ['did', 'Smart'], ['you', 'By hand']];
 const THINK_CHART = { width: 640, phoneWidth: 400, height: 170, top: 12, left: 40, right: 40 };
 const THINK_HOURS = 12; // the chart reaches back to midnight, and at least this far
 const THINK_LIST_HOURS = 24; // the list of what happened reaches back this far
@@ -52,6 +52,34 @@ function thinkingEntries(attrs, into = new Map()) {
     }
   }
   return into;
+}
+
+// Lines that name who made a change: "Changed by Sam: AC off (was cool 23°, fan low)." The older lines about the
+// same change have no name, and may put a change made just after Smart AC's own down to Smart AC, so they give way.
+const CHANGED_BY = /^Changed by ([^:]+): (.+)$/;
+const SAME_CHANGE = [[/^AC /, /^(AC changed by hand|Turned the AC|Changed the AC)/], [/ damper /, / damper set to .* by hand/], [/ ceiling fan /, / ceiling fan changed by hand/], [/^Smart AC pause/, /^(Paused until|Resumed)/]];
+function thinkingNamed(list) {
+  const named = list.map((e) => [e, CHANGED_BY.exec(e.text)?.[2]]).filter(([, what]) => what);
+  if (!named.length) return list;
+  const room = (text) => text.split(/ (?:damper|ceiling fan) /)[0];
+  return list.filter((e) => CHANGED_BY.test(e.text) || !named.some(([n, what]) => Math.abs(n.at - e.at) < 12000
+    && SAME_CHANGE.some(([a, b], i) => a.test(what) && b.test(e.text) && (i === 0 || i === 3 || room(what) === room(e.text)))));
+}
+
+// Who last changed the air con itself, for the Air con page: "Turned off by Sam, 9:41 pm".
+function lastChange(attrs) {
+  const list = thinkingNamed([...thinkingEntries({ did: attrs?.did, you: attrs?.you }).values()]);
+  for (const e of list.sort((a, b) => b.at - a.at)) {
+    if (e.practice) continue;
+    const by = CHANGED_BY.exec(e.text);
+    const ac = by && /^AC (.+?)(?: \(was (.+)\))?\.?$/.exec(by[2]);
+    const at = formatTime(new Date(e.at));
+    if (ac) return `${ac[1] === 'off' ? 'Turned off' : ac[2] === 'off' ? 'Turned on' : 'Changed'} by ${by[1]}, ${at}`;
+    const smart = /^(Turned the AC on|Turned the AC off|Changed the AC)/.exec(e.text)?.[1];
+    if (smart) return `${smart.replace(' the AC', '')} by Smart AC, ${at}`;
+    if (/^AC changed by hand/.test(e.text)) return `Changed by hand, ${at}`;
+  }
+  return '';
 }
 
 // Plans repeat every few minutes with only the readings changed: one row for each run of the same plan.
@@ -199,7 +227,7 @@ function thinkingChart(app, s, data, from, to, onMark) {
   const marks = [];
   for (const e of data.entries) {
     if (e.at < from || e.at > to) continue;
-    const label = e.kind === 'you' ? (/^AC changed|^Paused|^Resumed/.test(e.text) ? 'You' : null)
+    const label = e.kind === 'you' ? (/^AC changed|^Paused|^Resumed|^Changed by [^:]+: (AC|Smart AC)/.test(e.text) ? 'Hand' : null)
       : e.kind === 'did' ? (/Turned the AC on/.test(e.text) ? 'On' : /Turned the AC off/.test(e.text) ? 'Off' : /Changed the AC/.test(e.text) ? 'Set' : null) : null;
     if (!label) continue;
     if (marks.some((m) => m.label === label && Math.abs(m.at - e.at) < 10 * 60000)) continue;
@@ -209,7 +237,7 @@ function thinkingChart(app, s, data, from, to, onMark) {
   let lastX = -99;
   for (const m of marks) {
     const mx = x(m.at);
-    const g = svg('g', { class: 'think-mark', 'data-kind': m.label === 'You' ? 'you' : 'did', role: 'button', tabindex: '0', 'aria-label': `${m.label} at ${formatTime(new Date(m.at))}` },
+    const g = svg('g', { class: 'think-mark', 'data-kind': m.label === 'Hand' ? 'you' : 'did', role: 'button', tabindex: '0', 'aria-label': `${m.label} at ${formatTime(new Date(m.at))}` },
       svg('path', { d: `M${mx.toFixed(1)} ${barY + 12}V${height - 14}` }),
       mx - lastX > 26 ? svg('text', { x: mx.toFixed(1), y: height - 18, 'text-anchor': 'middle' }, m.label) : null);
     if (mx - lastX > 26) lastX = mx;
@@ -322,7 +350,7 @@ function thinkingSheet(app) {
     const map = new Map(past?.entries || []);
     thinkingEntries(app.hass.states[s.smart.log]?.attributes, map);
     const from = past?.listFrom ?? Date.now() - THINK_LIST_HOURS * HOUR;
-    return [...map.values(), ...(past?.advice || [])].filter((e) => e.at >= from).sort((x, y) => y.at - x.at);
+    return [...thinkingNamed([...map.values()]), ...(past?.advice || [])].filter((e) => e.at >= from).sort((x, y) => y.at - x.at);
   }
 
   function drawList() {
@@ -335,10 +363,11 @@ function thinkingSheet(app) {
       const d = midnight(e.at);
       if (d !== day) { day = d; out.push(h('p', { class: 'think-day' }, d === today ? 'Today' : d === today - DAY ? 'Yesterday' : DAYS[new Date(d).getDay()])); }
       const when = e.count ? `${formatTime(new Date(e.from))} to ${formatTime(new Date(e.at))}` : formatTime(new Date(e.at));
+      const by = CHANGED_BY.exec(e.text); // the name goes in the tag
       const row = h('div', { class: 'think-row', 'data-kind': e.kind, 'data-lit': lit && lit.at === e.at && lit.text === e.text ? 'true' : 'false' },
         h('time', {}, formatTime(new Date(e.at)).replace(/ ([ap]m)$/, ' $1')),
-        h('span', { class: 'think-tag', 'data-kind': e.kind }, THINK_KINDS[e.kind]),
-        h('span', { class: 'think-text' }, e.practice ? h('b', { class: 'think-practice' }, 'Practice ') : null, e.text,
+        h('span', { class: 'think-tag', 'data-kind': e.kind }, by ? by[1].replace(/^the /, '').replace(/^./, (c) => c.toUpperCase()) : THINK_KINDS[e.kind]),
+        h('span', { class: 'think-text' }, e.practice ? h('b', { class: 'think-practice' }, 'Practice ') : null, by ? by[2] : e.text,
           e.count ? h('small', {}, `${e.count} plans the same, ${when}`) : null));
       out.push(row);
     }
@@ -381,7 +410,7 @@ function thinkingSheet(app) {
     if (control?.state === 'dry_run') out.push(h('div', { class: 'think-flag practice' }, h('span', {}, h('b', {}, 'Practice mode. '), 'Smart AC still plans, but sends nothing to the air con.')));
     if (!on) out.push(h('div', { class: 'think-flag off' }, h('span', {}, h('b', {}, 'Smart AC is off. '), 'The air con only changes when you change it.')));
     else if (until) {
-      out.push(h('div', { class: 'think-flag paused' }, h('span', {}, h('b', {}, `Paused until ${formatTime(until)}. `), 'You are in control until then.'),
+      out.push(h('div', { class: 'think-flag paused' }, h('span', {}, h('b', {}, `Paused until ${formatTime(until)}. `), (attrs?.plan?.safety ?? attrs?.plan?.force) ? `You are in control until then, except that it still runs the AC now: ${attrs.plan.reason || 'a room is past its limit'}.` : 'You are in control until then.'),
         pushButton({}, () => (app.handback ? app.openHandback() : runFor(app, 'Smart AC', asList(s.smart.resume))), app.handback ? 'Hand back…' : 'Hand back now')));
     }
     const holds = asList(control?.attributes?.damper_holds).filter((x) => x?.zone);
@@ -395,7 +424,7 @@ function thinkingSheet(app) {
       setText(why, '');
       reasons.replaceChildren();
     } else {
-      setText(wantsLabel, !on ? 'If it were on, it would want' : until ? 'When it takes over, it wants' : control?.state === 'dry_run' ? 'It would' : 'It wants');
+      setText(wantsLabel, !on ? 'If it were on, it would want' : until ? ((plan?.safety ?? plan?.force) ? 'Even while paused, it wants' : 'When it takes over, it wants') : control?.state === 'dry_run' ? 'It would' : 'It wants');
       setText(wants, thinkingWants(plan));
       setText(why, plan.reason ? thinkingText(plan.reason) : '');
       reasons.replaceChildren(...thinkingReasons(s, attrs).map(([name, text, extra]) => h('div', { class: 'think-reason' }, h('b', {}, name), h('span', {}, text, extra || null))));

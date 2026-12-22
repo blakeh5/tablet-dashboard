@@ -283,7 +283,10 @@ function airconCard(app, settings) {
   const floors = ['up', 'down'].map((f) => ({ name: f === 'up' ? 'Up' : 'Down', ids: (settings.rooms?.[f] || []).map((r) => r.temperature).filter(Boolean), el: h('span', {}) })).filter((f) => f.ids.length);
   const mode = h('span', {});
   // The air con's own power button sits top right and the card is outlined while the air con runs; Smart AC has the bottom row to itself.
-  const power = pushButton({ class: 'ac-power' }, () => change({ action: ac().state === 'off' ? 'climate.turn_on' : 'climate.turn_off', target }),
+  const power = pushButton({ class: 'ac-power' }, async () => {
+    const off = ac().state !== 'off';
+    if (await change({ action: off ? 'climate.turn_off' : 'climate.turn_on', target }) && off) app.nightOff?.ask();
+  },
     svg('svg', { viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', 'stroke-width': 2.4, 'stroke-linecap': 'round', 'aria-hidden': 'true' }, svg('path', { d: 'M12 3v8' }), svg('path', { d: 'M6.4 6.6a8 8 0 1 0 11.2 0' })));
   holdHistory(power, s.entity);
   const smartState = h('b', {});
