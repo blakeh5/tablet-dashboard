@@ -1,36 +1,16 @@
-// The house scene: sky, sun or moon, cloud, rain, picture layers, front lights and energy lines.
+// The house scene: sky colour, picture layers, front lights and energy lines. The moving weather is in sky.js.
 // Positions are for a 1672 x 941 picture with a see-through sky.
 const PICTURE = { width: 1672, height: 941 };
 const HOUR = 36e5;
 const DAY = 24 * HOUR;
 
-// dull: how grey the sky is (0 to 1). rain: how strong the rain is.
-const SKY = {
-  clear: { dull: 0, cloud: 0, rain: 0 },
-  part: { dull: 0.15, cloud: 0.75, rain: 0, sun: true },
-  cloud: { dull: 0.55, cloud: 0.9, rain: 0 },
-  rain: { dull: 0.85, cloud: 0.9, rain: 0.45 },
-  heavy: { dull: 0.85, cloud: 0.9, rain: 0.75 },
-  storm: { dull: 0.85, cloud: 0.9, rain: 0.75, storm: true },
-  dryStorm: { dull: 0.85, cloud: 0.9, rain: 0, storm: true },
-};
+// The words for each weather condition.
 const WEATHER = {
-  sunny: ['clear', 'sunny'], 'clear-night': ['clear', 'clear'], windy: ['clear', 'windy'], 'windy-variant': ['cloud', 'windy'],
-  partlycloudy: ['part', 'part cloudy'], cloudy: ['cloud', 'cloudy'], fog: ['cloud', 'fog'],
-  rainy: ['rain', 'rain'], pouring: ['heavy', 'heavy rain'], hail: ['heavy', 'hail'], snowy: ['rain', 'snow'], 'snowy-rainy': ['rain', 'sleet'],
-  lightning: ['dryStorm', 'storms'], 'lightning-rainy': ['storm', 'storms'], exceptional: ['clear', ''],
+  sunny: 'sunny', 'clear-night': 'clear', windy: 'windy', 'windy-variant': 'windy',
+  partlycloudy: 'part cloudy', cloudy: 'cloudy', fog: 'fog',
+  rainy: 'rain', pouring: 'heavy rain', hail: 'hail', snowy: 'snow', 'snowy-rainy': 'sleet',
+  lightning: 'storms', 'lightning-rainy': 'storms', exceptional: '',
 };
-
-// With a rain sensor set (`rain`), rain is drawn only while that sensor reads any: a binary sensor that is on,
-// or a gauge above 0. The forecast alone never draws it, and neither does a sensor with no reading.
-function isRaining(state) { return state === 'on' || Number(state) > 0; }
-
-// The kind of sky for a weather condition. `raining` is true, false, or undefined with no rain sensor.
-function skyKind(condition, raining) {
-  const kind = WEATHER[condition]?.[0];
-  if (raining == null || Boolean(SKY[kind]?.rain) === raining) return kind;
-  return raining ? 'rain' : 'part';
-}
 
 function mixColour(a, b, k) {
   const parts = (c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16));
@@ -66,10 +46,12 @@ function sunTimes(hass, id, now) {
   return { rise: roll(rise), set: roll(set) };
 }
 
-// What the scene looks like at one moment. `rise` and `set` are the next ones after `now`.
-function sceneLook(now, { rise, set }, weather) {
-  const sky = SKY[weather] || SKY.clear;
-  const { dull } = sky;
+// What the scene looks like at one moment. `rise` and `set` are the next ones after `now`; `weather` is from skyWeather.
+// `wet` is true while the ground is wet: it is raining, or stopped a short while ago.
+function sceneLook(now, { rise, set }, weather, wet) {
+  const { cloud, rain, storm, fog } = weather;
+  // How grey the sky is, 0 to 1.
+  const dull = storm ? 0.92 : Math.min(0.9, Math.max(cloud * 0.08 + ease(0.5, 1, cloud) * 0.5 + (rain ? 0.12 + 0.2 * rainStrength(rain) : 0), fog * 0.65));
   const day = set < rise;
   const lastRise = day ? rise - DAY : rise;
   const lastSet = day ? set : set - DAY;
@@ -77,19 +59,19 @@ function sceneLook(now, { rise, set }, weather) {
   const evening = 1 - ease(-0.5, 0.7, (now - lastSet) / HOUR);
   const n = 1 - (day ? Math.min(morning, evening) : Math.max(morning, evening));
   const glow = Math.max(0, 1 - Math.min(Math.abs(now - lastRise), Math.abs(now - lastSet)) / HOUR / 1.5) * (1 - dull);
-  const wet = sky.rain > 0;
-  const top = mixColour(mixColour(mixColour('#58b3f5', '#8496a8', dull), '#5a5f9c', glow * 0.8), sky.storm ? '#161a26' : '#0a1430', n * (1 - glow * 0.35));
-  const low = mixColour(mixColour(mixColour('#d3edff', '#bcc7d0', dull), '#ffb070', glow), wet ? '#22364e' : '#1f3a66', n * (1 - glow * 0.45));
+  const heat = weather.hot && cloud < 0.5 ? 0.4 : 0;
+  const top = mixColour(mixColour(mixColour('#58b3f5', storm ? '#5f6d7e' : fog > 0.5 ? '#aab6c0' : '#8496a8', dull), '#5a5f9c', glow * 0.8), storm ? '#161a26' : '#0a1430', n * (1 - glow * 0.35));
+  const low = mixColour(mixColour(mixColour(mixColour('#d3edff', '#f7dfae', heat), storm ? '#93a0ad' : '#bcc7d0', dull), '#ffb070', glow), mixColour('#1f3a66', '#23344a', dull), n * (1 - glow * 0.45));
   const along = day ? (now - lastRise) / (lastSet - lastRise) : (now - lastSet) / (lastRise - lastSet);
   let filter = 'none';
   if (dull > 0.2) filter = `saturate(${(1 - dull * 0.45).toFixed(2)}) brightness(${(1 - dull * 0.25).toFixed(2)})`;
   else if (glow > 0.05) filter = `sepia(${(glow * 0.35).toFixed(2)}) saturate(${(1 + glow * 0.35).toFixed(2)})`;
   return {
     n, sky: `linear-gradient(${top},${low} 78%)`, filter,
-    day: n > 0.98 ? 0 : 1, night: wet ? 0 : n, wet: wet ? n : 0, rain: sky.rain,
-    cloud: sky.cloud, cloudFill: mixColour(wet ? '#8c9aa8' : '#f2f5f8', '#26374d', n), stars: dull ? 0 : n,
-    sunX: `${(6 + along * 88).toFixed(1)}%`, sunY: `${(52 - Math.sin(along * Math.PI) * 43).toFixed(1)}%`,
-    sunFill: day ? mixColour('#ffd75e', '#ff9a4d', glow) : '#e9eef7', sun: !dull || sky.sun ? 1 : 0,
+    day: n > 0.98 ? 0 : 1, night: wet ? 0 : n, wet: wet ? n : 0, glow, dull, time: now, isDay: day,
+    // Across the sky from left to right, and how high.
+    sunX: 0.06 + along * 0.88, sunY: 0.52 - Math.sin(along * Math.PI) * 0.43, high: Math.sin(along * Math.PI),
+    sunFill: mixColour('#ffd75e', '#ff9a4d', glow),
     ink: brightness(top) < 0.2 ? '#ffffff' : '#162231',
   };
 }
@@ -258,14 +240,10 @@ function beamBackground(key, colour) {
   return `linear-gradient(${dir},#fff,${colour} 7%,${colour}aa 28%,${colour}33 55%,transparent 75%)`;
 }
 
-const STARS = [[40, 120, 1.5], [210, 14, 1.5], [300, 52, 1.2], [392, 26, 1.8], [470, 60, 1.2], [612, 96, 1.6], [690, 130, 1.3], [650, 34, 1.4], [76, 168, 1.2]];
-const CLOUDS = ['M-40 92a38 38 0 0 1 62-32 50 50 0 0 1 92 8 30 30 0 0 1 44 24z', 'M250 58a34 34 0 0 1 58-26 52 52 0 0 1 96-4 34 34 0 0 1 54 30z', 'M560 112a34 34 0 0 1 56-28 48 48 0 0 1 88 0 36 36 0 0 1 60 28z'];
+const DRY_MS = 30 * 60000; // the driveway stays wet this long after rain
 
 function createScene(app, settings) {
   const sky = h('div', { class: 'fill' });
-  const sun = h('div', { class: 'sun' });
-  const stars = svg('g', { fill: '#fff' }, STARS.map(([cx, cy, r]) => svg('circle', { cx, cy, r })));
-  const clouds = svg('g', {}, CLOUDS.map((d) => svg('path', { d })));
   const layers = Object.fromEntries(['day', 'night', 'wet'].map((k) => [k, h('img', { alt: '', class: 'fill', draggable: 'false', hidden: '' })]));
   const percent = (v, of) => `${(v / of * 100).toFixed(2)}%`;
   const beams = Object.entries(BEAMS).flatMap(([key, beam]) => beam.boxes.map(([x, y, w, t]) => {
@@ -286,16 +264,30 @@ function createScene(app, settings) {
     label.style.top = `${line.y}%`;
     return { ...line, base, flow, value, label, today };
   });
-  const rain = h('div', { class: 'rain' });
   const missing = h('div', { class: 'scene-note', hidden: '' }, 'House pictures not found');
-  const house = h('div', { class: 'house' }, Object.values(layers), beams.map((b) => b.el));
+  // Wet ground by day; the wet night picture has its own.
+  const damp = h('div', { class: 'fill damp' });
+  damp.style.clipPath = `polygon(${DRIVEWAY.map(([x, y]) => `${percent(x, PICTURE.width)} ${percent(y, PICTURE.height)}`).join()})`;
+  const house = h('div', { class: 'house' }, Object.values(layers), damp, beams.map((b) => b.el));
   const props = settings.energy ? createProps(() => app.openHistory(behind.battery)) : null;
   if (settings.energy) {
     house.append(svg('svg', { class: 'lines', viewBox: `0 0 ${PICTURE.width} ${PICTURE.height}`, fill: 'none' },
       props.el, svg('g', { 'aria-hidden': 'true' }, lines.map((l) => [l.base, l.flow]).flat(), svg('circle', { cx: HUB.x, cy: HUB.y, r: 20, fill: '#162231' })), props.over), ...lines.map((l) => l.label));
   }
-  const el = h('div', { class: 'fill' }, sky, sun,
-    svg('svg', { class: 'clouds', viewBox: '0 0 744 200', preserveAspectRatio: 'xMidYMin slice', 'aria-hidden': 'true' }, stars, clouds), house, rain, missing);
+  const weather = createSky(app, house);
+  const el = h('div', { class: 'fill' }, sky, weather.back, house, weather.front, missing);
+  let lastRain = 0; // when it was last seen raining
+
+  // This hour's forecast, for weather entities whose own state is the whole day's.
+  let hours = [];
+  const hourly = poller(app, async () => {
+    const id = settings.weather;
+    if (app.hass.states[id]?.attributes.condition_source !== 'daily') return true;
+    const result = await app.hass.callService('weather', 'get_forecasts', { type: 'hourly' }, { entity_id: id }, false, true);
+    hours = asList(result.response[id]?.forecast).map((f) => ({ at: Date.parse(f.datetime), condition: f.condition }));
+    return hours.length > 0;
+  }, 30 * 60000, 60000);
+  const thisHour = (now) => hours.findLast((f) => f.at <= now && f.at > now - 2 * HOUR && CONDITIONS[f.condition])?.condition;
 
   // Pictures in Home Assistant's media library need a signed address, so ask for one each time.
   const pictures = poller(app, async () => {
@@ -316,27 +308,21 @@ function createScene(app, settings) {
 
   return {
     el, sky, house,
-    show() { pictures.start(); },
-    hide() { pictures.stop(); },
-    // Shows now, or another moment: { time, condition, raining, flow }.
+    show() { pictures.start(); hourly.start(); weather.show(); },
+    hide() { pictures.stop(); hourly.stop(); weather.hide(); },
+    // Shows now, or another moment: { time, condition, rain, flow }.
     update(moment) {
       const { hass, config } = app;
       const now = moment?.time ?? Date.now();
-      const condition = moment?.condition ?? hass.states[settings.weather]?.state;
-      const raining = moment ? moment.raining : settings.rain ? isRaining(hass.states[settings.rain]?.state) : undefined;
-      const look = sceneLook(now, sunTimes(hass, config.sun || 'sun.sun', now), skyKind(condition, raining));
+      const outside = skyWeather(app, settings, moment, thisHour(now));
+      if (!moment && outside.rain) lastRain = now;
+      const wet = outside.rain > 0 || (!moment && now >= lastRain && now - lastRain < DRY_MS);
+      const look = sceneLook(now, sunTimes(hass, config.sun || 'sun.sun', now), outside, wet);
+      weather.update({ ...outside, ...look });
+      setStyle(damp, 'opacity', wet ? (1 - look.n).toFixed(2) : '0');
       setStyle(sky, 'background', look.sky);
-      setStyle(sun, 'left', look.sunX);
-      setStyle(sun, 'top', look.sunY);
-      setStyle(sun, 'background', look.sunFill);
-      setStyle(sun, 'opacity', look.sun);
-      setStyle(stars, 'opacity', look.stars.toFixed(2));
-      setStyle(clouds, 'opacity', look.cloud);
-      setAttr(clouds, 'fill', look.cloudFill);
       setStyle(layers.day, 'filter', look.filter);
       for (const key of ['day', 'night', 'wet']) setStyle(layers[key], 'opacity', look[key].toFixed(3));
-      setAttr(rain, 'data-on', look.rain > 0);
-      setStyle(rain, 'opacity', look.rain);
       for (const { key, el: beam } of beams) {
         const colour = lightColour(hass, settings.front_lights?.[key]);
         beam.hidden = !colour;
@@ -375,7 +361,7 @@ function createScene(app, settings) {
           } else line.seconds = 0;
         }
       }
-      return { ink: look.ink, night: look.n > 0.5, n: look.n, condition };
+      return { ink: look.ink, night: look.n > 0.5, n: look.n, filter: look.filter, condition: outside.condition };
     },
   };
 }
